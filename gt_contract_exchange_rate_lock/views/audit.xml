@@ -6,19 +6,19 @@
         <field name="arch" type="xml">
             <list import="0" create="0" edit="0" delete="0">
                 
-                <field name="event_datetime"/>
+                <field name="event_datetime" string="When"/>
                 <field name="event_type"/>
-                <field name="order_id"/>
-                <field name="move_id"/>
+                <field name="order_id" optional="hide"/>
+                <field name="move_id" string="Invoice"/>
                 <field name="actor_id"/>
-                <field name="previous_state"/>
+                <field name="previous_state" optional="hide"/>
                 <field name="new_state"/>
                 <field name="previous_rate"/>
                 <field name="new_rate"/>
                 <field name="currency_id" string="From"/>
                 <field name="company_currency_id" string="To"/>
-                <field name="contract_reference"/>
-                <field name="policy_snapshot"/>
+                <field name="contract_reference" optional="hide"/>
+                <field name="policy_snapshot" optional="hide"/>
                 
             </list>
         </field>

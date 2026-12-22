@@ -10,7 +10,7 @@
                         <field name="gt_fx_enabled"/>
                         <div class="mt-2">Company <field name="company_id" readonly="1" class="oe_inline"/></div>
                         <div invisible="not gt_fx_enabled">
-                            <label for="gt_fx_policy" string="Default Accounting Policy"/>
+                            <label class="d-block mt-2 mb-1" for="gt_fx_policy" string="Default Accounting Policy"/>
                             <field name="gt_fx_policy" widget="radio"/>
                             <p>Reference Only keeps native accounting conversion. Apply Approved Rate sets the invoice accounting rate to the reciprocal of the approved company currency amount per document unit.</p>
                             <p>Changes affect future approvals only. Confirm your accounting requirements before applying a contract rate.</p>
@@ -21,3 +21,4 @@
         </field>
     </record>
 </odoo>
+
