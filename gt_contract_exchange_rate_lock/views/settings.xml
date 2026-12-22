@@ -6,11 +6,14 @@
         <field name="arch" type="xml">
             <xpath expr="//app[@name='account']" position="inside">
                 <block title="Contract Exchange Rates" groups="account.group_account_manager">
-                    <setting help="Require independent approval for proposed sales contract rates.">
+                    <setting company_specific="1" help="Require independent approval for proposed sales contract rates.">
                         <field name="gt_fx_enabled"/>
+                        <div class="mt-2">Company <field name="company_id" readonly="1" class="oe_inline"/></div>
                         <div invisible="not gt_fx_enabled">
+                            <label for="gt_fx_policy" string="Default Accounting Policy"/>
                             <field name="gt_fx_policy" widget="radio"/>
-                            <p>The policy is recorded at approval. This version leaves invoice accounting unchanged.</p>
+                            <p>Reference Only keeps native accounting conversion. Apply Approved Rate sets the invoice accounting rate to the reciprocal of the approved company currency amount per document unit.</p>
+                            <p>Changes affect future approvals only. Confirm your accounting requirements before applying a contract rate.</p>
                         </div>
                     </setting>
                 </block>

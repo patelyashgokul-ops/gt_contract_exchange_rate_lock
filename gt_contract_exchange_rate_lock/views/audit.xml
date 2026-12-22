@@ -4,18 +4,19 @@
         <field name="model">gt.contract.fx.audit</field>
         
         <field name="arch" type="xml">
-            <list create="0" edit="0" delete="0">
+            <list import="0" create="0" edit="0" delete="0">
                 
                 <field name="event_datetime"/>
                 <field name="event_type"/>
+                <field name="order_id"/>
                 <field name="move_id"/>
                 <field name="actor_id"/>
                 <field name="previous_state"/>
                 <field name="new_state"/>
                 <field name="previous_rate"/>
                 <field name="new_rate"/>
-                <field name="currency_id"/>
-                <field name="company_currency_id"/>
+                <field name="currency_id" string="From"/>
+                <field name="company_currency_id" string="To"/>
                 <field name="contract_reference"/>
                 <field name="policy_snapshot"/>
                 
@@ -27,7 +28,7 @@
         <field name="model">gt.contract.fx.audit</field>
         
         <field name="arch" type="xml">
-            <form create="0" edit="0" delete="0">
+            <form duplicate="0" create="0" edit="0" delete="0">
                 <group>
                 <field name="event_datetime"/>
                 <field name="event_type"/>
@@ -36,20 +37,40 @@
                 <field name="new_state"/>
                 <field name="previous_rate"/>
                 <field name="new_rate"/>
-                <field name="currency_id"/>
-                <field name="company_currency_id"/>
+                <field name="currency_id" string="From"/>
+                <field name="company_currency_id" string="To"/>
                 <field name="contract_reference"/>
                 <field name="policy_snapshot"/>
                 <field name="order_id"/>
                 <field name="move_id"/>
-                <field name="comparison_rate"/>
-                <field name="native_rate"/>
+                <field name="comparison_rate" string="Reference Rate" invisible="not comparison_rate"/>
+                <field name="native_rate" string="Native Rate (From per To)" invisible="not native_rate"/>
                 <field name="company_id"/>
                 <field name="partner_id"/>
                 <field name="rate_date"/>
                 <field name="reason"/>
                 </group>
             </form>
+        </field>
+    </record>
+    <record id="history_search" model="ir.ui.view">
+        <field name="name">gt.contract.fx.audit.search</field>
+        <field name="model">gt.contract.fx.audit</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="order_id"/>
+                <field name="move_id"/>
+                <filter name="approved" string="Approved" domain="[('event_type','=','approved')]"/>
+                <filter name="rejected" string="Rejected" domain="[('event_type','=','rejected')]"/>
+                <filter name="changed" string="Terms Changed" domain="[('event_type','=','changed')]"/>
+                <filter name="invalidated" string="Approval Invalidated" domain="[('event_type','=','invalidated')]"/>
+                <filter name="locked" string="Locked" domain="[('event_type','=','locked')]"/>
+                <filter name="invoice" string="Invoice Created" domain="[('event_type','=','invoice')]"/>
+                <filter name="posted" string="Invoice Posted" domain="[('event_type','=','posted')]"/>
+                <filter name="credit" string="Credit Created" domain="[('event_type','=','credit')]"/>
+                <filter name="refund" string="Credit Posted" domain="[('event_type','=','refund')]"/>
+                <filter name="quote" string="Bank Quote Changed" domain="[('event_type','=','quote')]"/>
+            </search>
         </field>
     </record>
 </odoo>

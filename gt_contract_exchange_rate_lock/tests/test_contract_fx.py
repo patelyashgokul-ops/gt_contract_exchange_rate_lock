@@ -273,3 +273,56 @@ class TestContractFx(FxCase):
         order.action_confirm()
         self.assertEqual(order.gt_fx_approved_policy, 'apply')
         self.assertEqual(order.gt_fx_state, 'locked')
+
+    def test_review_revision_and_wizard(self):
+        order = self.order('pending')
+        stale = self.review(order)
+        wizard = self.wizard(order, 'Update rate')
+        with self.assertRaises(AccessError):
+            wizard.order_id = self.order('pending')
+        with self.assertRaises(AccessError):
+            wizard.with_user(self.normal).action_reject()
+        with self.assertRaises(AccessError):
+            wizard.create({'order_id': order.id})
+        order.action_fx_withdraw()
+        order.gt_fx_contract_rate = 91
+        order.action_fx_submit()
+        for action in [stale.action_fx_approve, wizard.action_reject]:
+            with self.assertRaises(UserError):
+                action()
+        latest = self.review(order)
+        self.a.gt_fx_policy = 'apply'
+        with self.assertRaises(UserError):
+            latest.action_fx_approve()
+        wizard = self.wizard(order, 'Check date')
+        wizard.action_reject()
+        with self.assertRaises(UserError):
+            wizard.action_reject()
+        order.action_fx_revise()
+        order.gt_fx_reference = 'Updated terms'
+        order.action_fx_submit()
+        self.review(order).action_fx_approve()
+        order.action_confirm()
+        self.assertEqual(order.gt_fx_approved_rate, 91)
+        events = self.audit.search(order.action_fx_history()['domain'], order='id')
+        self.assertEqual(events.mapped('event_type'), [
+            'created', 'submitted', 'withdrawn', 'changed', 'submitted', 'rejected',
+            'revised', 'changed', 'submitted', 'approved', 'locked'])
+
+    def test_history_scope(self):
+        order = self.order('locked')
+        with self.assertRaises(AccessError):
+            order.with_user(self.normal).action_fx_history()
+        events = self.audit.with_user(self.sales).search(order.action_fx_history()['domain'])
+        self.assertEqual(order.gt_fx_audit_count, len(events))
+        with self.assertRaises(AccessError):
+            events[:1].copy()
+        with self.assertRaises(AccessError):
+            order.with_user(self.normal).write({'gt_fx_approved_by': self.normal.id})
+        with self.assertRaises(AccessError):
+            order.with_user(self.finance).with_context(allowed_company_ids=self.b.ids).action_fx_history()
+        try:
+            result = events.load(['event_type', 'order_id/.id'], [['approved', str(order.id)]])
+        except AccessError:
+            return
+        self.assertFalse(result['ids'])
