@@ -14,13 +14,19 @@ class ContractAudit(models.Model):
     _order = 'id desc'
     _rec_name = 'event_type'
 
+    move_id = fields.Many2one('account.move', ondelete='restrict', index=True)
+    comparison_rate = fields.Float(digits=DIGITS)
+    native_rate = fields.Float(digits=0)
     order_id = fields.Many2one('sale.order', required=True, ondelete='restrict', index=True)
     company_id = fields.Many2one('res.company', required=True)
     event_type = fields.Selection([
         ('created', 'Proposed'), ('changed', 'Terms Changed'), ('submitted', 'Submitted'),
         ('withdrawn', 'Withdrawn'), ('approved', 'Approved'), ('rejected', 'Rejected'),
         ('invalidated', 'Approval Invalidated'), ('revised', 'Revised'),
-        ('disabled', 'Disabled'), ('locked', 'Locked')], required=True)
+        ('disabled', 'Disabled'), ('locked', 'Locked'),
+        ('invoice', 'Invoice Created'), ('credit', 'Credit Created'), ('apply', 'Applied'),
+        ('quote', 'Quote Changed'), ('posted', 'Invoice Posted'), ('refund', 'Credit Posted'),
+        ('draft', 'Reset to Draft'), ('cancel', 'Cancelled')], required=True)
     previous_state = fields.Selection(STATES)
     new_state = fields.Selection(STATES)
     previous_rate = fields.Float(digits=DIGITS)

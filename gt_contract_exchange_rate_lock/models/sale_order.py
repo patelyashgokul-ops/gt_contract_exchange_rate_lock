@@ -4,12 +4,13 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .contract_fx_audit import DIGITS, STATES
+from .quote import BANK
 from .res_company import POLICY
 
 USER = 'gt_contract_exchange_rate_lock.group_user'
 APPROVER = 'gt_contract_exchange_rate_lock.group_approver'
 TERMS = {'gt_fx_contract_rate', 'gt_fx_contract_rate_date', 'gt_fx_reference', 'gt_fx_approval_note'}
-IDENTITY = {'partner_id', 'company_id', 'currency_id', 'pricelist_id'}
+IDENTITY = {'partner_invoice_id', 'partner_id', 'company_id', 'currency_id', 'pricelist_id'}
 CONFIRM = object()
 
 
@@ -23,7 +24,24 @@ def validate_rate(rate):
 
 
 class SaleOrder(models.Model):
-    _inherit = 'sale.order'
+    _name = 'sale.order'
+    _inherit = ['sale.order', 'gt.fx.quote.mixin']
+
+    def _get_invoice_grouping_keys(self):
+        return super()._get_invoice_grouping_keys() + ['_fx_group']
+
+    def _prepare_invoice(self):
+        vals = super()._prepare_invoice()
+        vals['_fx_group'] = ()
+        if self.gt_fx_enabled:
+            self.check_access('read')
+            self.lock_for_update()
+            if self.gt_fx_state != 'locked' or self.state != 'sale':
+                raise UserError(self.env._('Confirm the approved contract before invoicing.'))
+            vals['_fx_group'] = (self.gt_fx_approved_policy, self.gt_fx_approved_rate,
+                                 self.gt_fx_approved_company_currency_id.id)
+            vals['_fx_seed'] = self
+        return vals
 
     gt_fx_enabled = fields.Boolean('Use Contract Rate', copy=False)
     gt_fx_available = fields.Boolean(related='company_id.gt_fx_enabled')
@@ -254,6 +272,14 @@ class SaleOrder(models.Model):
         self._transition('created', 'draft', previous=0)
 
     def write(self, vals):
+        if BANK.intersection(vals):
+            changes = self._quote_changes(vals, USER)
+            result = super().write({key: vals[key] for key in BANK.intersection(vals)})
+            for order in self:
+                order._log_quote(changes[order.id])
+            vals = {key: val for key, val in vals.items() if key not in BANK}
+            if not vals:
+                return result
         keys = self._check_input(vals)
         if not keys and not (IDENTITY | {'state'}).intersection(vals):
             return super().write(vals)
@@ -303,6 +329,13 @@ class SaleOrder(models.Model):
                 else:
                     order._transition('changed', 'draft', previous=old)
         return result
+
+    def _log_quote(self, reason):
+        self.env['gt.contract.fx.audit']._record_event(dict(
+            order_id=self.id, company_id=self.company_id.id, actor_id=self.env.uid,
+            event_datetime=fields.Datetime.now(), event_type='quote', reason=reason,
+            new_rate=self.gt_fx_approved_rate, policy_snapshot=self.gt_fx_approved_policy))
+        self.invalidate_recordset(['gt_fx_audit_count'])
 
     def action_confirm(self):
         enabled = self.filtered('gt_fx_enabled')
