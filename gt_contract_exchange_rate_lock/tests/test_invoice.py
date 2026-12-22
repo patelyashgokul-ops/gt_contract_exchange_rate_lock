@@ -325,3 +325,39 @@ class TestInvoiceFx(FxCase):
         self.assertEqual(move.amount_residual, 0)
         self.assertEqual(sum(payment.move_id.line_ids.mapped('debit')), 4400000)
         self.assertEqual(len(move.line_ids.matched_credit_ids.exchange_move_id), 1)
+
+    def test_delivery_replacement(self):
+        self.product.invoice_policy = 'delivery'
+        address = self.env['res.partner'].create(dict(
+            parent_id=self.customer.id, name='Billing Office', type='invoice'))
+        order = self.contract(qty=10, price=100, partner_invoice_id=address.id)
+        order.order_line.qty_delivered = 4
+        move = self.invoice(order)
+        self.assertEqual(move.amount_total, 400)
+        self.assertEqual(move.partner_id, address)
+        move.fiscal_position_id = self.env['account.fiscal.position'].with_company(self.a).create(
+            dict(name='FX test position', company_id=self.a.id))
+        move.action_post()
+        self.balanced(move, 34000)
+        wizard = move.env['account.move.reversal'].with_context(
+            active_model='account.move', active_ids=move.ids).create(dict(
+                date=self.second, journal_id=move.journal_id.id))
+        wizard.modify_moves()
+        replacement = wizard.new_move_ids
+        self.assertEqual(replacement.state, 'draft')
+        self.assertEqual(replacement.sudo().gt_fx_provenance, move.sudo().gt_fx_provenance)
+        self.assertEqual(replacement.invoice_currency_rate, 1 / 85)
+        self.assertEqual(replacement._fx_sources(), order)
+        self.assertEqual(move.amount_residual, 0)
+
+    def test_rpc_and_import(self):
+        from odoo.service.model import call_kw
+        move = self.invoice()
+        with self.assertRaises(UserError):
+            call_kw(move, 'write', [move.ids, {'gt_fx_contract_rate': 97}],
+                    {'context': {'_fx_build': True, 'allowed_company_ids': self.a.ids}})
+        result = move.with_context(import_file=True).load(
+            ['.id', 'gt_fx_contract_rate'], [[str(move.id), '97']])
+        self.assertFalse(result['ids'])
+        self.assertTrue(any(message['type'] == 'error' for message in result['messages']))
+        self.assertEqual(move.gt_fx_contract_rate, 85)
