@@ -102,7 +102,7 @@ class Move(models.Model):
                 or self.currency_id != self.gt_fx_currency_id
                 or self.company_currency_id != self.gt_fx_company_currency_id):
             raise ValidationError(self.env._('Restore the approved company, currencies and source orders.'))
-        validate_rate(self.gt_fx_contract_rate)
+        validate_rate(self.env, self.gt_fx_contract_rate)
         if self.gt_fx_policy == 'apply' and self.invoice_currency_rate != 1 / self.gt_fx_contract_rate:
             raise ValidationError(self.env._('The native accounting rate must match the approved contract rate.'))
         if any(not math.isfinite(self.amount_total * r) for r in (
@@ -172,7 +172,7 @@ class Move(models.Model):
             else:
                 seed._fx_validate()
                 policy, rate = seed.gt_fx_policy, seed.gt_fx_contract_rate
-            validate_rate(rate)
+            validate_rate(self.env, rate)
             vals.update(gt_fx_policy=policy, gt_fx_contract_rate=rate, gt_fx_company_id=seed.company_id.id,
                         gt_fx_currency_id=seed.currency_id.id, gt_fx_company_currency_id=seed.company_id.currency_id.id,
                         gt_fx_snapshot_at=fields.Datetime.now())

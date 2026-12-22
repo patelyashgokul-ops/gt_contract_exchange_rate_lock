@@ -27,7 +27,7 @@
                             <field name="gt_fx_enabled" groups="gt_contract_exchange_rate_lock.group_user" readonly="gt_fx_state not in ['none','draft']"/>
                             <field name="currency_id" readonly="1" string="Document Currency"/>
                             <field name="gt_fx_company_currency_id" string="Company Currency"/>
-                            <div colspan="2" class="text-muted">All rates convert 1 <field name="currency_id" readonly="1" class="oe_inline"/> to <field name="gt_fx_company_currency_id" class="oe_inline"/>.</div>
+                            <field name="gt_fx_direction"/>
                             <field name="gt_fx_contract_rate" required="gt_fx_enabled and gt_fx_state in ['none','draft']" groups="gt_contract_exchange_rate_lock.group_user" readonly="not gt_fx_enabled or gt_fx_state not in ['none','draft']"/>
                         <field name="gt_fx_contract_rate_date" required="gt_fx_enabled and gt_fx_state in ['none','draft']" groups="gt_contract_exchange_rate_lock.group_user" readonly="not gt_fx_enabled or gt_fx_state not in ['none','draft']"/>
                         <field name="gt_fx_reference" required="gt_fx_enabled and gt_fx_state in ['none','draft']" groups="gt_contract_exchange_rate_lock.group_user" readonly="not gt_fx_enabled or gt_fx_state not in ['none','draft']"/>
@@ -111,4 +111,5 @@
     </record>
 
 </odoo>
+
 

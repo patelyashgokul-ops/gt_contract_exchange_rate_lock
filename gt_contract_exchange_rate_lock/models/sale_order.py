@@ -1,7 +1,7 @@
 import math
 from uuid import uuid4
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .contract_fx_audit import DIGITS, STATES
@@ -15,13 +15,13 @@ IDENTITY = {'partner_invoice_id', 'partner_id', 'company_id', 'currency_id', 'pr
 CONFIRM = object()
 
 
-def validate_rate(rate):
+def validate_rate(env, rate):
     try:
         number = float(rate)
     except (ValueError, TypeError, OverflowError):
         number = 0
     if not math.isfinite(number) or not 1e-12 <= number < 1e15:
-        raise ValidationError(_('Enter a positive, finite rate representable with 12 decimal places.'))
+        raise ValidationError(env._('Enter a positive, finite rate representable with 12 decimal places.'))
 
 
 class SaleOrder(models.Model):
@@ -129,7 +129,7 @@ class SaleOrder(models.Model):
     def _validate_terms(self, complete=True):
         self.ensure_one()
         doc, home = self.currency_id, self.company_id.currency_id
-        validate_rate(self.gt_fx_contract_rate)
+        validate_rate(self.env, self.gt_fx_contract_rate)
         if not doc.active or not home.active or doc == home or (
                 self.pricelist_id and self.pricelist_id.currency_id != doc):
             raise ValidationError(self.env._('Choose an active foreign currency matching the pricelist.'))
@@ -258,7 +258,7 @@ class SaleOrder(models.Model):
         if keys - TERMS - {'gt_fx_enabled'}:
             raise AccessError(self.env._('Contract metadata is managed by the approval workflow.'))
         if 'gt_fx_contract_rate' in vals and (vals['gt_fx_contract_rate'] or vals.get('gt_fx_enabled')):
-            validate_rate(vals['gt_fx_contract_rate'])
+            validate_rate(self.env, vals['gt_fx_contract_rate'])
         return keys
 
     @api.model_create_multi
@@ -314,7 +314,7 @@ class SaleOrder(models.Model):
             if not changed:
                 continue
             if 'gt_fx_contract_rate' in changed and vals.get('gt_fx_enabled', True):
-                validate_rate(vals['gt_fx_contract_rate'])
+                validate_rate(self.env, vals['gt_fx_contract_rate'])
             if order.gt_fx_state in ('locked', 'pending', 'rejected') or order.state not in ('draft', 'sent'):
                 raise UserError(self.env._('Contract terms are protected. Withdraw or revise when available.'))
             if not vals.get('gt_fx_enabled', True) and order.gt_fx_state != 'draft':

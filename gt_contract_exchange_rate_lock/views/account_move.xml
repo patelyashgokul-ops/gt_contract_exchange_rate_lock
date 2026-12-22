@@ -7,7 +7,7 @@
             <xpath expr="//page[@name='invoice_tab']" position="after">
                 <page groups="base.group_user" name="contract_rate" string="Contract Exchange Rate" invisible="not gt_fx_policy">
                     <h4>Locked Contract <span invisible="move_type != 'out_refund'">· Credit Note Reversal</span></h4>
-                    <p>All rates convert 1 <field name="gt_fx_currency_id" class="oe_inline"/> to <field name="gt_fx_company_currency_id" class="oe_inline"/>. Variance is the comparison equivalent minus the contract equivalent, including tax.</p>
+                    <p>Variance is the comparison equivalent minus the contract equivalent, including tax.</p>
                     <group>
                         <group string="Approved Terms">
                             <field name="reversed_entry_id" string="Original Invoice" invisible="not reversed_entry_id" readonly="1"/>
@@ -15,7 +15,7 @@
                             <field name="amount_total" readonly="1" string="Document Total"/>
                             <field name="gt_fx_currency_id" string="Document Currency"/>
                             <field name="gt_fx_company_currency_id" string="Company Currency"/>
-                            <field name="gt_fx_contract_rate"/>
+                            <field name="gt_fx_direction"/><field name="gt_fx_contract_rate"/>
                             <field name="gt_fx_policy"/>
                             <field name="gt_fx_contract_amount_company"/>
                             <field name="gt_fx_accounting_rate"/>
@@ -35,7 +35,7 @@
                             <field name="gt_fx_variance_percent" invisible="not gt_fx_reference_rate"/>
                         </group>
                     </group>
-                    <group string="Order · Contract Reference · Rate Date · Approver · Approval Time" invisible="not gt_fx_approvals"><field nolabel="1" name="gt_fx_approvals" invisible="not gt_fx_approvals"/></group>
+                    <group string="Order · Contract Reference · Rate Date · Approver · Approval Time" invisible="not gt_fx_approvals"><field nolabel="1" colspan="2" class="w-100" name="gt_fx_approvals" invisible="not gt_fx_approvals"/></group>
                     <group string="Estimated Bank Quote" invisible="state != 'draft' and not gt_fx_bank_rate" groups="account.group_account_invoice">
                         <field name="gt_fx_bank_rate" readonly="state != 'draft'"/>
                         <field name="gt_fx_bank_date" readonly="state != 'draft'" required="gt_fx_bank_rate != 0"/>
@@ -63,4 +63,5 @@
         </field>
     </record>
 </odoo>
+
 

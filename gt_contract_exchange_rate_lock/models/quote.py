@@ -13,6 +13,7 @@ class ContractQuote(models.AbstractModel):
     _description = 'Estimated contract proceeds'
 
     gt_fx_company_currency_id = fields.Many2one('res.currency', groups='base.group_user')
+    gt_fx_direction = fields.Char('Rate Direction', compute='_compute_fx_direction', groups='base.group_user')
     gt_fx_bank_rate = fields.Float('Bank Quote', digits=DIGITS, copy=False, groups='base.group_user')
     gt_fx_bank_date = fields.Date('Quote Date', copy=False, groups='base.group_user')
     gt_fx_bank_reference = fields.Char('Bank Reference', copy=False, groups='base.group_user')
@@ -21,6 +22,13 @@ class ContractQuote(models.AbstractModel):
     gt_fx_bank_variance_amount = fields.Monetary('Quote Variance', compute='_bank_preview',
                                                   currency_field='gt_fx_company_currency_id', groups='base.group_user')
     gt_fx_bank_variance_percent = fields.Float('Quote Variance (%)', compute='_bank_preview', digits=(20, 4), groups='base.group_user')
+
+    @api.depends(lambda model: () if model._abstract else ('currency_id.name', 'gt_fx_company_currency_id.name'))
+    def _compute_fx_direction(self):
+        for doc in self:
+            doc.gt_fx_direction = self.env._(
+                '%(company)s per 1 %(document)s',
+                document=doc.currency_id.name or '', company=doc.gt_fx_company_currency_id.name or '')
 
     @api.depends(lambda model: () if model._abstract else (
         'amount_total', 'gt_fx_contract_rate', 'gt_fx_bank_rate', 'gt_fx_company_currency_id'))
@@ -49,8 +57,15 @@ class ContractQuote(models.AbstractModel):
                 raise ValidationError(self.env._('Enter a quote on a locked order or draft contract invoice.'))
             old = {key: doc[key] for key in BANK}
             new = old | {key: vals[key] for key in BANK.intersection(vals)}
-            validate_rate(new['gt_fx_bank_rate'])
+            validate_rate(self.env, new['gt_fx_bank_rate'])
             if not new['gt_fx_bank_date'] or not math.isfinite(float(new['gt_fx_bank_rate']) * doc.amount_total):
                 raise ValidationError(self.env._('Supply a quote date and a representable equivalent.'))
-            changes[doc.id] = str(old) + ' → ' + str(new)
+            def describe(values):
+                if not values['gt_fx_bank_rate']:
+                    return '—'
+                return '%s %s · %s · %s' % (
+                    values['gt_fx_bank_rate'], doc.gt_fx_direction, values['gt_fx_bank_date'],
+                    values['gt_fx_bank_reference'] or '')
+
+            changes[doc.id] = describe(old) + ' → ' + describe(new)
         return changes

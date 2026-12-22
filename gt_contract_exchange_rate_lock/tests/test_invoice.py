@@ -466,3 +466,23 @@ class TestInvoiceFx(FxCase):
             move.button_draft()
 
 
+
+    def test_rounding_and_direction(self):
+        currency = self.env.ref('base.KWD')
+        currency.active = True
+        self.assertEqual(currency.rounding, .001)
+        price = self.env['product.pricelist'].create(dict(
+            name='Three decimals', currency_id=currency.id, company_id=False))
+        move = self.invoice(self.contract(pricelist_id=price.id, rate=270, price=1.23))
+        move.invoice_line_ids.quantity = .5
+        self.assertEqual(move.amount_total, .615)
+        self.assertEqual(move.gt_fx_direction, 'INR per 1 KWD')
+        move.action_post()
+        self.balanced(move, 166.05)
+        cash = self.invoice(self.contract(price=100.02))
+        account = cash.invoice_line_ids.account_id
+        cash.invoice_cash_rounding_id = self.env['account.cash.rounding'].with_company(self.a).create(dict(
+            name='Nearest five cents', rounding=.05, profit_account_id=account.id, loss_account_id=account.id))
+        cash.action_post()
+        self.assertEqual(cash.amount_total, 100)
+        self.balanced(cash, 8500)
