@@ -27,7 +27,7 @@ class SaleOrder(models.Model):
 
     gt_fx_enabled = fields.Boolean('Use Contract Rate', copy=False)
     gt_fx_available = fields.Boolean(related='company_id.gt_fx_enabled')
-    gt_fx_company_currency_id = fields.Many2one(related='company_id.currency_id')
+    gt_fx_company_currency_id = fields.Many2one(related='company_id.currency_id', string='Contract Company Currency')
     gt_fx_policy = fields.Selection(related='company_id.gt_fx_policy')
     gt_fx_state = fields.Selection(STATES, string='Rate Status', default='none', required=True,
                                    readonly=True, copy=False, index=True)
@@ -276,6 +276,8 @@ class SaleOrder(models.Model):
                        if order._fields[k].convert_to_write(order[k], order) != vals[k]}
             if not changed:
                 continue
+            if 'gt_fx_contract_rate' in changed and vals.get('gt_fx_enabled', True):
+                validate_rate(vals['gt_fx_contract_rate'])
             if order.gt_fx_state in ('locked', 'pending', 'rejected') or order.state not in ('draft', 'sent'):
                 raise UserError(self.env._('Contract terms are protected. Withdraw or revise when available.'))
             if not vals.get('gt_fx_enabled', True) and order.gt_fx_state != 'draft':
