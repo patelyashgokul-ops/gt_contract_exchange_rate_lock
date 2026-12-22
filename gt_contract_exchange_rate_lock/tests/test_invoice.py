@@ -17,7 +17,7 @@ class TestInvoiceFx(FxCase):
         cls.env['account.chart.template'].try_loading('generic_coa', cls.a)
         cls.a.currency_id = cls.inr
         cls.a.gt_fx_policy = 'apply'
-        cls.book = new_test_user(cls.env, 'fx_book', groups='account.group_account_manager',
+        cls.book = new_test_user(cls.env, 'fx_book', context={'no_reset_password': True}, groups='account.group_account_manager',
                                  company_id=cls.a.id, company_ids=[Command.set(cls.a.ids)])
         cls.first = date(2025, 5, 2)
         cls.second = date(2025, 5, 4)
@@ -77,3 +77,249 @@ class TestInvoiceFx(FxCase):
         self.assertEqual(credit.gt_fx_contract_amount_company, 425000)
         self.assertEqual(credit.gt_fx_variance_amount, -10000)
         self.assertEqual(a.amount_total, 20000)
+
+    def tax(self):
+        return self.env['account.tax'].with_company(self.a).create(dict(
+            name='Export 10', amount=10, amount_type='percent', type_tax_use='sale'))
+
+    def test_advances(self):
+        for tax in [None, self.tax()]:
+            with self.subTest(taxed=bool(tax)):
+                order = self.contract(tax=tax)
+                total = 55000 if tax else 50000
+                for method, expected in [('percentage', total / 5), ('fixed', 5000)]:
+                    wizard = order.env['sale.advance.payment.inv'].create(dict(
+                        sale_order_ids=[Command.set(order.ids)], advance_payment_method=method,
+                        amount=20, fixed_amount=5000))
+                    dp = wizard._create_invoices(order).with_user(self.book)
+                    dp.invoice_date = self.first
+                    dp.action_post()
+                    self.assertEqual(dp.amount_total, expected)
+                    self.assertEqual(dp.gt_fx_contract_rate, 85)
+                    self.balanced(dp, expected * 85)
+                    self.assertEqual(dp.amount_tax, self.usd.round(expected / 11) if tax else 0)
+                final = self.invoice(order, self.second, True)
+                final.action_post()
+                self.assertEqual(final.amount_total, total * .8 - 5000)
+                self.balanced(final, final.amount_total * 85)
+
+    def test_grouping(self):
+        orders = self.contract() | self.contract(gt_fx_reference='SECOND')
+        orders |= self.contract(rate=85.00000001) | self.contract(rate=87)
+        self.a.gt_fx_policy = 'reference'
+        orders |= self.contract()
+        ordinary = self.order('none')
+        ordinary.action_confirm()
+        moves = self.invoice(orders | ordinary)
+        self.assertEqual(len(moves), 5)
+        grouped = moves.filtered(lambda m: len(m._fx_sources()) == 2)
+        self.assertEqual(grouped.amount_total, 100000)
+        self.assertEqual({a['reference'] for a in grouped.sudo().gt_fx_provenance}, {'SECOND', 'EXP-161'})
+        self.assertFalse(moves.filtered(lambda m: ordinary in m._fx_sources()).gt_fx_policy)
+        self.assertEqual(len(moves.filtered(lambda m: m.gt_fx_policy == 'reference')), 1)
+
+    def test_payments(self):
+        move = self.invoice()
+        move.action_post()
+        bank = self.env['account.journal'].with_company(self.a).search([
+            ('company_id', '=', self.a.id), ('type', '=', 'bank')], limit=1)
+        method = bank.inbound_payment_method_line_ids[:1]
+        method.payment_account_id = bank.default_account_id
+        for amount in (20000, 30000):
+            pay = move.env['account.payment.register'].with_context(
+                active_model='account.move', active_ids=move.ids).create(dict(
+                    payment_date=date(2025, 5, 6), amount=amount, journal_id=bank.id,
+                    payment_method_line_id=method.id, currency_id=self.usd.id))._create_payments()
+            self.assertEqual(pay.amount, amount)
+            self.assertEqual(sum(pay.move_id.line_ids.mapped('debit')), amount * 88)
+            self.assertEqual(move.amount_residual, 30000 if amount == 20000 else 0)
+        terms = move.line_ids.filtered(lambda l: l.display_type == 'payment_term')
+        exchanges = terms.matched_credit_ids.exchange_move_id
+        self.assertEqual(sum(exchanges.line_ids.mapped('debit')), 150000)
+        self.assertEqual(len(exchanges), 2)
+
+    def test_full_credit(self):
+        move = self.invoice()
+        move.action_post()
+        credit = move._reverse_moves([dict(invoice_date=self.second, date=self.second)], cancel=True)
+        self.assertEqual(credit.reversed_entry_id, move)
+        self.assertEqual(credit.sudo().gt_fx_provenance, move.sudo().gt_fx_provenance)
+        self.balanced(credit, -4250000)
+        self.assertEqual((move.amount_residual, credit.amount_residual), (0, 0))
+
+    def test_reference(self):
+        self.a.gt_fx_policy = 'reference'
+        move = self.invoice()
+        self.assertAlmostEqual(move.invoice_currency_rate, 1 / 87)
+        move.invoice_date = self.second
+        self.assertAlmostEqual(move.invoice_currency_rate, 1 / 83)
+        move.invoice_currency_rate = 1 / 84
+        self.a.gt_fx_policy = 'apply'
+        move.action_post()
+        self.balanced(move, 4200000)
+        self.assertEqual(move.gt_fx_policy, 'reference')
+        self.assertEqual(move.gt_fx_reference_amount_company, 4150000)
+        self.assertEqual(move.gt_fx_accounting_rate, 84)
+        self.env['res.currency.rate'].search([('company_id', '=', self.a.id),
+                                             ('name', '=', date(2025, 5, 3))]).rate = 1 / 89
+        move.invalidate_recordset()
+        self.assertEqual(move.gt_fx_reference_amount_company, 4150000)
+
+    def test_terms_and_tax(self):
+        move = self.invoice()
+        frozen = move.sudo().gt_fx_provenance
+        move.invoice_date = self.second
+        move.date = self.second
+        move.invoice_line_ids.write(dict(quantity=2, price_unit=100, discount=10,
+                                         tax_ids=[Command.set(self.tax().ids)]))
+        move.invoice_payment_term_id = self.env.ref('account.account_payment_term_advance_60days')
+        move.action_post()
+        self.assertEqual(move.sudo().gt_fx_provenance, frozen)
+        self.assertEqual(move.amount_tax, 18)
+        self.assertEqual(move.line_ids.filtered('tax_line_id').balance, -1530)
+        self.assertEqual(len(move.line_ids.filtered(lambda l: l.display_type == 'payment_term')), 2)
+        self.balanced(move, 16830)
+
+    def test_integrity(self):
+        order = self.contract()
+        move = self.invoice(order)
+        self.assertFalse(move.gt_fx_approvals)
+        self.assertIn('EXP-161', move.sudo().gt_fx_approvals)
+        for vals in [dict(gt_fx_contract_rate=84), dict(gt_fx_policy=False), dict(gt_fx_provenance=[]),
+                     dict(invoice_currency_rate=0.1), dict(company_id=self.b.id), dict(currency_id=self.eur.id),
+                     dict(partner_id=self.a.partner_id.id), dict(state='posted'),
+                     dict(invoice_line_ids=[Command.create(dict(product_id=self.product.id, price_unit=3))])]:
+            with self.subTest(vals=vals), self.assertRaises(UserError):
+                move.with_context(_fx_build=True, _fx_post=True, check_move_validity=False).write(vals)
+        for vals in [dict(gt_fx_contract_rate=85), dict(_fx_seed=order.id), dict(gt_fx_snapshot_at=self.first)]:
+            with self.assertRaises(UserError):
+                move.create(vals)
+        other = self.contract(rate=87)
+        for command in [Command.clear(), Command.link(other.order_line.id), Command.set(other.order_line.ids)]:
+            with self.assertRaises(UserError):
+                move.sudo().invoice_line_ids.write({'sale_line_ids': [command]})
+        with self.assertRaises(UserError):
+            order.order_line.sudo().write({'invoice_lines': [Command.clear()]})
+        duplicate = move.copy()
+        self.assertFalse(duplicate.gt_fx_policy or duplicate._fx_sources() or duplicate.gt_fx_bank_rate)
+        with self.assertRaises(UserError):
+            duplicate.invoice_line_ids.sudo().sale_line_ids = order.order_line
+        self.a.gt_fx_enabled = False
+        move._post(soft=True)
+        self.balanced(move, 4250000)
+        for vals in [dict(gt_fx_policy='reference'), dict(gt_fx_bank_rate=86, gt_fx_bank_date=self.first)]:
+            with self.assertRaises(UserError):
+                move.write(vals)
+        move.button_draft()
+        self.assertEqual(move.gt_fx_contract_rate, 85)
+        move.button_cancel()
+        self.assertEqual(order.gt_fx_state, 'locked')
+        self.assertTrue({'posted', 'draft', 'cancel'} <= set(self.audit.search([('move_id', '=', move.id)]).mapped('event_type')))
+
+    def test_bank(self):
+        order = self.contract()
+        order.write(dict(gt_fx_bank_rate=86.5, gt_fx_bank_date=self.first))
+        self.assertEqual(order.gt_fx_bank_variance_amount, 75000)
+        move = self.invoice(order)
+        for rate in [0, -1, float('nan'), float('inf'), 1e-15]:
+            with self.assertRaises(UserError):
+                move.write(dict(gt_fx_bank_rate=rate, gt_fx_bank_date=self.first))
+        with self.assertRaises(UserError):
+            move.gt_fx_bank_rate = 85
+        move.write(dict(gt_fx_bank_rate=86.5, gt_fx_bank_date=self.first))
+        self.assertEqual(move.invoice_currency_rate, 1 / 85)
+        self.assertAlmostEqual(move.gt_fx_bank_variance_percent, 150 / 85)
+
+    def test_ordinary(self):
+        ordinary = self.order('none', price=self.local)
+        ordinary.action_confirm()
+        move = self.invoice(ordinary)
+        self.assertFalse(move.gt_fx_policy)
+        for kind in ['out_invoice', 'out_refund', 'in_invoice']:
+            doc = move.with_context(default_gt_fx_contract_rate=85, default_gt_fx_policy='apply').create(
+                dict(move_type=kind, partner_id=self.customer.id, currency_id=self.usd.id, invoice_date=self.first))
+            self.assertFalse(doc.gt_fx_contract_rate or doc.gt_fx_policy)
+            self.assertAlmostEqual(doc.invoice_currency_rate, 1 / 87)
+
+    def test_installments(self):
+        order = self.contract(10, 5000)
+        for qty in (2, 3, 5):
+            move = self.invoice(order)
+            move.invoice_line_ids.quantity = qty
+            move.action_post()
+            self.balanced(move, qty * 425000)
+        self.assertEqual(order.order_line.qty_to_invoice, 0)
+
+    def test_precision(self):
+        for rate in [0.000123456789, 87]:
+            move = self.invoice(self.contract(rate=rate))
+            move.action_post()
+            self.balanced(move, self.inr.round(50000 * rate))
+            if rate == 87:
+                self.assertTrue(move.gt_fx_effective_date)
+                self.assertEqual(move.gt_fx_variance_amount, 0)
+        yen = self.env.ref('base.JPY')
+        yen.active = True
+        price = self.env['product.pricelist'].create(dict(name='JPY test', currency_id=yen.id, company_id=False))
+        move = self.invoice(self.contract(pricelist_id=price.id, rate=.556789, price=101))
+        move.action_post()
+        self.assertFalse(move.gt_fx_effective_date)
+        self.assertEqual(move.currency_id.rounding, 1)
+        self.balanced(move, 56.24)
+
+    def test_isolation(self):
+        self.b.country_id = self.env.ref('base.us')
+        self.env['account.chart.template'].try_loading('generic_coa', self.b)
+        self.b.currency_id = self.eur
+        one = self.contract()
+        two = self.order(company=self.b)
+        two.action_fx_submit()
+        two.with_user(self.both).action_fx_approve()
+        two.action_confirm()
+        invoices = (one | two)._create_invoices()
+        self.assertEqual(len(invoices), 2)
+        cross = invoices.filtered(lambda m: m.company_id == self.b)
+        self.assertEqual(cross.gt_fx_company_currency_id, self.eur)
+        with self.assertRaises(UserError):
+            cross.with_user(self.book).with_context(allowed_company_ids=self.a.ids).read(['gt_fx_contract_rate'])
+        self.assertTrue(self.audit.search([('move_id', '=', cross.id)]))
+        self.assertFalse(self.audit.with_user(self.finance).search([('move_id', '=', cross.id)]))
+
+    def test_rollback(self):
+        from unittest.mock import patch
+        order = self.contract()
+        events = [('order_id', '=', order.id), ('move_id', '!=', False)]
+        with self.assertRaises(UserError):
+            with self.env.cr.savepoint():
+                self.invoice(order)
+                raise UserError('Rollback enclosing sales operation')
+        self.assertFalse(self.audit.search(events))
+        move = self.invoice(order)
+        Model = type(move)
+        original = Model._fx_log
+
+        def fail_after_log(doc, event, reason=None):
+            original(doc, event, reason)
+            if event == 'posted':
+                raise UserError('Posting failure')
+
+        with patch.object(Model, '_fx_log', fail_after_log), self.assertRaises(UserError):
+            move._post(soft=False)
+        self.assertEqual(move.state, 'draft')
+        self.assertFalse(self.audit.search(events + [('event_type', '=', 'posted')]))
+
+    def test_full_payment(self):
+        move = self.invoice()
+        move.action_post()
+        bank = self.env['account.journal'].with_company(self.a).search([
+            ('company_id', '=', self.a.id), ('type', '=', 'bank')], limit=1)
+        bank.currency_id = self.usd
+        method = bank.inbound_payment_method_line_ids[:1]
+        method.payment_account_id = bank.default_account_id
+        payment = move.env['account.payment.register'].with_context(
+            active_model='account.move', active_ids=move.ids).create(dict(
+                payment_date=date(2025, 5, 6), journal_id=bank.id,
+                payment_method_line_id=method.id, currency_id=self.usd.id))._create_payments()
+        self.assertEqual(move.amount_residual, 0)
+        self.assertEqual(sum(payment.move_id.line_ids.mapped('debit')), 4400000)
+        self.assertEqual(len(move.line_ids.matched_credit_ids.exchange_move_id), 1)

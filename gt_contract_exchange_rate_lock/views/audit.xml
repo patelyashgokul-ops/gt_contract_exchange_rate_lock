@@ -8,6 +8,7 @@
                 
                 <field name="event_datetime"/>
                 <field name="event_type"/>
+                <field name="move_id"/>
                 <field name="actor_id"/>
                 <field name="previous_state"/>
                 <field name="new_state"/>
@@ -40,6 +41,9 @@
                 <field name="contract_reference"/>
                 <field name="policy_snapshot"/>
                 <field name="order_id"/>
+                <field name="move_id"/>
+                <field name="comparison_rate"/>
+                <field name="native_rate"/>
                 <field name="company_id"/>
                 <field name="partner_id"/>
                 <field name="rate_date"/>
