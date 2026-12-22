@@ -1,0 +1,22 @@
+{
+    "name": "Contract Exchange Rate Lock",
+    "summary": "Approve foreign sales rates and preserve contract terms at confirmation",
+    "version": "20.0.1.0.0",
+    "author": "Golok Technology",
+    "category": "Sales/Sales",
+    "license": "OPL-1",
+    "price": 49.0,
+    "currency": "USD",
+    "support": "patelyash.gokul@gmail.com",
+    "live_test_url": "mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo%20-%20Contract%20Exchange%20Rate%20Lock",
+    "depends": ["sale_management"],
+    "data": [
+        "security/security.xml",
+        "security/ir.access.csv",
+        "views/settings.xml",
+        "views/audit.xml",
+        "wizard/rejection.xml",
+        "views/sale_order.xml",
+    ],
+    "installable": True,
+}

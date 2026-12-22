@@ -1,0 +1,8 @@
+<odoo>
+    <record id="group_user" model="res.groups">
+        <field name="name">Contract Rate User</field>
+    </record>
+    <record id="group_approver" model="res.groups">
+        <field name="name">Contract Rate Approver</field>
+    </record>
+</odoo>

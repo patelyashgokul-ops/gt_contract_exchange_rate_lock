@@ -1,0 +1,5 @@
+id,name,model_id,group_id/id,operation,domain
+audit_user,Proposal history,gt.contract.fx.audit,group_user,r,
+audit_approver,Approval history,gt.contract.fx.audit,group_approver,r,
+audit_scope,Authorized orders,gt.contract.fx.audit,,r,"[('company_id','in',company_ids),('order_id','access','read')]"
+reject,Reject rate,gt.contract.fx.rejection,group_approver,crud,
