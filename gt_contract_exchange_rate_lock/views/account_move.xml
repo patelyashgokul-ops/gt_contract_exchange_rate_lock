@@ -1,0 +1,45 @@
+<odoo>
+    <record id="invoice_contract_form" model="ir.ui.view">
+        <field name="name">account.move.contract.form</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='invoice_tab']" position="after">
+                <page name="contract_rate" string="Contract Exchange Rate" invisible="not gt_fx_policy">
+                    <h4>Locked Contract <span invisible="move_type != 'out_refund'">· Credit Note Reversal</span></h4>
+                    <p>All rates show company currency per document currency unit. Comparisons use the tax-inclusive document total and exclude realized exchange differences.</p>
+                    <group>
+                        <group string="Approved Terms">
+                            <field name="gt_fx_currency_id" string="Document Currency"/>
+                            <field name="gt_fx_company_currency_id" string="Company Currency"/>
+                            <field name="gt_fx_contract_rate"/>
+                            <field name="gt_fx_policy"/>
+                            <field name="gt_fx_contract_amount_company"/>
+                            <field name="gt_fx_accounting_rate"/>
+                        </group>
+                        <group string="Informational Comparison">
+                            <div colspan="2" invisible="invoice_date">Provisional date until invoice date is set.</div>
+                            <field name="gt_fx_reference_date"/>
+                            <div colspan="2" invisible="gt_fx_reference_rate">Reference Rate Unavailable</div>
+                            <field name="gt_fx_effective_date" invisible="not gt_fx_reference_rate"/>
+                            <field name="gt_fx_reference_rate" invisible="not gt_fx_reference_rate" digits="[28,12]"/>
+                            <field name="gt_fx_reference_amount_company" invisible="not gt_fx_reference_rate"/>
+                            <field name="gt_fx_variance_amount" invisible="not gt_fx_reference_rate"/>
+                            <field name="gt_fx_variance_percent" invisible="not gt_fx_reference_rate"/>
+                        </group>
+                    </group>
+                    <group><field name="gt_fx_approvals" invisible="not gt_fx_approvals"/></group>
+                    <group string="Estimated Bank Quote" groups="account.group_account_invoice">
+                        <field name="gt_fx_bank_rate" readonly="state != 'draft'"/>
+                        <field name="gt_fx_bank_date" readonly="state != 'draft'" required="gt_fx_bank_rate != 0"/>
+                        <field name="gt_fx_bank_reference" readonly="state != 'draft'"/>
+                        <field name="gt_fx_bank_amount_company" invisible="not gt_fx_bank_rate"/>
+                        <field name="gt_fx_bank_variance_amount" invisible="not gt_fx_bank_rate"/>
+                        <field name="gt_fx_bank_variance_percent" invisible="not gt_fx_bank_rate"/>
+                        <div colspan="2">Estimate on the tax-inclusive total. Excludes bank fees and settlement charges.</div>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

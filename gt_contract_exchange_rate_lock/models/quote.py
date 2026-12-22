@@ -12,6 +12,10 @@ class ContractQuote(models.AbstractModel):
     _name = 'gt.fx.quote.mixin'
     _description = 'Estimated contract proceeds'
 
+    gt_fx_company_currency_id = fields.Many2one('res.currency')
+    gt_fx_contract_rate = fields.Float()
+    amount_total = fields.Monetary(currency_field='currency_id')
+    currency_id = fields.Many2one('res.currency')
     gt_fx_bank_rate = fields.Float('Bank Quote', digits=DIGITS, copy=False)
     gt_fx_bank_date = fields.Date('Quote Date', copy=False)
     gt_fx_bank_reference = fields.Char('Bank Reference', copy=False)

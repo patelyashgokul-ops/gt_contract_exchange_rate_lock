@@ -17,6 +17,7 @@
         "views/audit.xml",
         "wizard/rejection.xml",
         "views/sale_order.xml",
+        "views/account_move.xml",
     ],
     "installable": True,
 }

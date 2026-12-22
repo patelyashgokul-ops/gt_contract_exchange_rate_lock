@@ -61,6 +61,15 @@
                         <button name="action_fx_reject" type="object" string="Reject Rate" groups="gt_contract_exchange_rate_lock.group_approver" invisible="gt_fx_state != 'pending' or gt_fx_submitted_by == uid" class="btn-secondary me-2"/>
                         <button name="action_fx_revise" type="object" string="Revise Proposal" groups="gt_contract_exchange_rate_lock.group_user" invisible="gt_fx_state not in ['approved','rejected']" class="btn-secondary me-2"/>
                     </div>
+                    <group string="Estimated Bank Quote" invisible="gt_fx_state != 'locked'" groups="gt_contract_exchange_rate_lock.group_user">
+                        <field name="gt_fx_bank_rate" readonly="state != 'sale'"/>
+                        <field name="gt_fx_bank_date" readonly="state != 'sale'" required="gt_fx_bank_rate != 0"/>
+                        <field name="gt_fx_bank_reference" readonly="state != 'sale'"/>
+                        <field name="gt_fx_bank_amount_company" invisible="not gt_fx_bank_rate"/>
+                        <field name="gt_fx_bank_variance_amount" invisible="not gt_fx_bank_rate"/>
+                        <field name="gt_fx_bank_variance_percent" invisible="not gt_fx_bank_rate"/>
+                        <div colspan="2">Estimate on the tax-inclusive total. Excludes bank fees and settlement charges.</div>
+                    </group>
                 </page>
             </page>
         </field>
