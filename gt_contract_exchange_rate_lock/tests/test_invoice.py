@@ -465,8 +465,6 @@ class TestInvoiceFx(FxCase):
         with self.assertRaises(UserError):
             move.button_draft()
 
-
-
     def test_rounding_and_direction(self):
         currency = self.env.ref('base.KWD')
         currency.active = True
@@ -493,3 +491,29 @@ class TestInvoiceFx(FxCase):
         native.action_post()
         self.assertEqual(native.amount_total, 100)
         self.balanced(native, 8700)
+
+    def test_company_receipt_and_hash_lock(self):
+        move = self.invoice()
+        move.journal_id.sudo().restrict_mode_hash_table = True
+        move.action_post()
+        self.assertTrue(move.secured)
+        with self.assertRaises(UserError):
+            move.button_draft()
+        bank = self.env['account.journal'].with_company(self.a).search([
+            ('company_id', '=', self.a.id), ('type', '=', 'bank')], limit=1)
+        method = bank.inbound_payment_method_line_ids[:1]
+        method.payment_account_id = bank.default_account_id
+        receipt = move.env['account.payment'].create(dict(
+            partner_id=move.partner_id.id, payment_type='inbound', partner_type='customer',
+            currency_id=self.inr.id, amount=88000, date=date(2025, 5, 6),
+            journal_id=bank.id, payment_method_line_id=method.id))
+        receipt.action_post()
+        outstanding = receipt.move_id.line_ids.filtered(lambda line: line.account_id.account_type == 'asset_receivable')
+        self.assertEqual(outstanding.balance, -88000)
+        move.js_assign_outstanding_line(outstanding.id)
+        self.assertLess(move.amount_residual, 50000)
+        self.assertGreater(move.amount_residual, 0)
+        outstanding.remove_move_reconcile()
+        self.assertEqual(move.amount_residual, 50000)
+        self.assertEqual(move.invoice_currency_rate, 1 / 85)
+        self.assertTrue(move.secured)
