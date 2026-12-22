@@ -1,0 +1,20 @@
+<odoo>
+    <record id="contract_settings" model="ir.ui.view">
+        <field name="name">res.config.settings.contract_settings</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="account.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//app[@name='account']" position="inside">
+                <block title="Contract Exchange Rates" groups="account.group_account_manager">
+                    <setting help="Require independent approval for proposed sales contract rates.">
+                        <field name="gt_fx_enabled"/>
+                        <div invisible="not gt_fx_enabled">
+                            <field name="gt_fx_policy" widget="radio"/>
+                            <p>The policy is recorded at approval. This version leaves invoice accounting unchanged.</p>
+                        </div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>

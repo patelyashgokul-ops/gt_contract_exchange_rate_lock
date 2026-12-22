@@ -1,0 +1,97 @@
+<odoo>
+    <record id="contract_form" model="ir.ui.view">
+        <field name="name">sale.order.contract_form</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <button type="object" name="action_fx_history" class="oe_stat_button" icon="fa-history"
+                        groups="gt_contract_exchange_rate_lock.group_user,gt_contract_exchange_rate_lock.group_approver" invisible="not gt_fx_audit_count">
+                    <field name="gt_fx_audit_count" widget="statinfo" string="Rate History"/>
+                </button>
+            </div>
+            <page name="other_information" position="before">
+                <page name="contract_rate" string="Contract Exchange Rate" groups="gt_contract_exchange_rate_lock.group_user,gt_contract_exchange_rate_lock.group_approver"
+                      invisible="not gt_fx_enabled and (not gt_fx_available or state not in ['draft','sent'] or currency_id == gt_fx_company_currency_id)">
+                    <field name="gt_fx_available" invisible="1"/>
+                        <field name="gt_fx_enabled" invisible="1"/>
+                        <field name="gt_fx_submitted_by" invisible="1"/>
+                        <field name="gt_fx_reference_available" invisible="1"/>
+                    <field name="gt_fx_state" widget="badge" decoration-success="gt_fx_state in ['approved','locked']"
+                           decoration-warning="gt_fx_state == 'pending'" decoration-danger="gt_fx_state == 'rejected'"/>
+                    <group>
+                        <group string="Contract Terms">
+                            <field name="gt_fx_enabled" groups="gt_contract_exchange_rate_lock.group_user" readonly="gt_fx_state not in ['none','draft']"/>
+                            <field name="currency_id" readonly="1" string="Document Currency"/>
+                            <field name="gt_fx_company_currency_id" string="Company Currency"/>
+                            <div colspan="2" class="text-muted">Enter company currency per 1 unit of document currency.</div>
+                            <field name="gt_fx_contract_rate" groups="gt_contract_exchange_rate_lock.group_user" readonly="not gt_fx_enabled or gt_fx_state not in ['none','draft']"/>
+                        <field name="gt_fx_contract_rate_date" groups="gt_contract_exchange_rate_lock.group_user" readonly="not gt_fx_enabled or gt_fx_state not in ['none','draft']"/>
+                        <field name="gt_fx_reference" groups="gt_contract_exchange_rate_lock.group_user" readonly="not gt_fx_enabled or gt_fx_state not in ['none','draft']"/>
+                        <field name="gt_fx_approval_note" groups="gt_contract_exchange_rate_lock.group_user" readonly="not gt_fx_enabled or gt_fx_state not in ['none','draft']"/>
+                            <field name="gt_fx_contract_rate" groups="!gt_contract_exchange_rate_lock.group_user" readonly="1"/>
+                        <field name="gt_fx_contract_rate_date" groups="!gt_contract_exchange_rate_lock.group_user" readonly="1"/>
+                        <field name="gt_fx_reference" groups="!gt_contract_exchange_rate_lock.group_user" readonly="1"/>
+                        <field name="gt_fx_approval_note" groups="!gt_contract_exchange_rate_lock.group_user" readonly="1"/>
+                        </group>
+                        <group string="Company Currency" invisible="not gt_fx_enabled">
+                            <field name="gt_fx_contract_amount_company" />
+                            <div colspan="2" invisible="gt_fx_reference_available" class="text-muted">Reference rate unavailable</div>
+                            <field name="gt_fx_reference_rate" invisible="not gt_fx_reference_available"/>
+                        <field name="gt_fx_reference_rate_date" invisible="not gt_fx_reference_available"/>
+                        <field name="gt_fx_reference_amount_company" invisible="not gt_fx_reference_available"/>
+                        <field name="gt_fx_variance_amount" invisible="not gt_fx_reference_available"/>
+                        <field name="gt_fx_variance_percent" invisible="not gt_fx_reference_available"/>
+                        </group>
+                        <group invisible="not gt_fx_enabled">
+                            <field name="gt_fx_policy" invisible="gt_fx_state in ['approved','locked']"/>
+                            <field name="gt_fx_approved_policy" invisible="gt_fx_state not in ['approved','locked']"/>
+                        <field name="gt_fx_approved_rate" invisible="gt_fx_state not in ['approved','locked']"/>
+                        <field name="gt_fx_approved_by" invisible="gt_fx_state not in ['approved','locked']"/>
+                        <field name="gt_fx_approved_at" invisible="gt_fx_state not in ['approved','locked']"/>
+                            <field name="gt_fx_locked_by" invisible="gt_fx_state != 'locked'"/>
+                        <field name="gt_fx_locked_at" invisible="gt_fx_state != 'locked'"/>
+                            <field name="gt_fx_rejection_reason" invisible="gt_fx_state != 'rejected'"/>
+                        </group>
+                    </group>
+                    <div invisible="state not in ['draft','sent']">
+                        <button name="action_fx_submit" type="object" string="Submit for Approval" groups="gt_contract_exchange_rate_lock.group_user" invisible="gt_fx_state != 'draft' or not gt_fx_available" class="btn-secondary me-2"/>
+                        <button name="action_fx_withdraw" type="object" string="Withdraw to Draft" groups="gt_contract_exchange_rate_lock.group_user" invisible="gt_fx_state != 'pending'" class="btn-secondary me-2"/>
+                        <button name="action_fx_approve" type="object" string="Approve Rate" groups="gt_contract_exchange_rate_lock.group_approver" invisible="gt_fx_state != 'pending' or gt_fx_submitted_by == uid or not gt_fx_available" class="btn-secondary me-2"/>
+                        <button name="action_fx_reject" type="object" string="Reject Rate" groups="gt_contract_exchange_rate_lock.group_approver" invisible="gt_fx_state != 'pending' or gt_fx_submitted_by == uid" class="btn-secondary me-2"/>
+                        <button name="action_fx_revise" type="object" string="Revise Proposal" groups="gt_contract_exchange_rate_lock.group_user" invisible="gt_fx_state not in ['approved','rejected']" class="btn-secondary me-2"/>
+                    </div>
+                </page>
+            </page>
+        </field>
+    </record>
+
+    <record id="contract_list" model="ir.ui.view">
+        <field name="name">sale.order.contract_list</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.sale_order_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="inside">
+                <field name="gt_fx_state" widget="badge" optional="hide"/>
+                <field name="gt_fx_approved_rate" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="contract_search" model="ir.ui.view">
+        <field name="name">sale.order.contract_search</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <search position="inside">
+                <separator/>
+                <filter name="fx_enabled" string="Contract Rate Enabled" domain="[('gt_fx_enabled','=',True)]"/>
+                <filter name="fx_pending" string="Pending Rate Approval" domain="[('gt_fx_state','=','pending')]"/>
+                <filter name="fx_approved" string="Approved Rate" domain="[('gt_fx_state','=','approved')]"/>
+                <filter name="fx_locked" string="Locked Rate" domain="[('gt_fx_state','=','locked')]"/>
+                <filter name="fx_rejected" string="Rejected Rate" domain="[('gt_fx_state','=','rejected')]"/>
+            </search>
+        </field>
+    </record>
+
+</odoo>

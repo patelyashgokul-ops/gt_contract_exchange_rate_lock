@@ -1,0 +1,51 @@
+<odoo>
+    <record id="history_list" model="ir.ui.view">
+        <field name="name">gt.contract.fx.audit.history_list</field>
+        <field name="model">gt.contract.fx.audit</field>
+        
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                
+                <field name="event_datetime"/>
+                <field name="event_type"/>
+                <field name="actor_id"/>
+                <field name="previous_state"/>
+                <field name="new_state"/>
+                <field name="previous_rate"/>
+                <field name="new_rate"/>
+                <field name="currency_id"/>
+                <field name="company_currency_id"/>
+                <field name="contract_reference"/>
+                <field name="policy_snapshot"/>
+                
+            </list>
+        </field>
+    </record>
+    <record id="history_form" model="ir.ui.view">
+        <field name="name">gt.contract.fx.audit.history_form</field>
+        <field name="model">gt.contract.fx.audit</field>
+        
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <group>
+                <field name="event_datetime"/>
+                <field name="event_type"/>
+                <field name="actor_id"/>
+                <field name="previous_state"/>
+                <field name="new_state"/>
+                <field name="previous_rate"/>
+                <field name="new_rate"/>
+                <field name="currency_id"/>
+                <field name="company_currency_id"/>
+                <field name="contract_reference"/>
+                <field name="policy_snapshot"/>
+                <field name="order_id"/>
+                <field name="company_id"/>
+                <field name="partner_id"/>
+                <field name="rate_date"/>
+                <field name="reason"/>
+                </group>
+            </form>
+        </field>
+    </record>
+</odoo>
