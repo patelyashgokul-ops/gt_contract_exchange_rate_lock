@@ -230,6 +230,23 @@ class Move(models.Model):
                 move._fx_log(vals['state'])
         return result
 
+    def _fx_check_posted_lines(self):
+        home, doc = self.company_currency_id, self.currency_id
+        if not home.is_zero(sum(self.line_ids.mapped('balance'))):
+            raise ValidationError(self.env._('The contract invoice is out of balance.'))
+        if self.gt_fx_policy != 'apply':
+            return
+        # Tax synchronization can distribute residual rounding across lines.
+        # Check in both currencies with room for one rounding unit in each.
+        tolerance = home.rounding + doc.rounding * self.gt_fx_contract_rate
+        for line in self.line_ids.filtered(lambda l: l.display_type == 'product'):
+            expected = line.amount_currency / self.invoice_currency_rate
+            if (not math.isfinite(expected) or not math.isfinite(line.balance)
+                    or abs(line.balance - expected) > tolerance
+                    or doc.compare_amounts(line.amount_currency, self.direction_sign * line.price_subtotal)):
+                raise ValidationError(self.env._(
+                    'The journal items do not reflect the contract rate and invoice amounts. Review the draft.'))
+
     def _post(self, soft=True):
         protected = self.filtered('gt_fx_policy')
         if not protected:
@@ -243,8 +260,7 @@ class Move(models.Model):
             for move in posted & protected:
                 move._fx_refresh(posting=True)
                 move._fx_validate()
-                if not move.company_currency_id.is_zero(sum(move.line_ids.mapped('balance'))):
-                    raise ValidationError(self.env._('The contract invoice is out of balance.'))
+                move._fx_check_posted_lines()
                 move._fx_log('refund' if move.move_type == 'out_refund' else 'posted')
             return posted
 

@@ -361,3 +361,28 @@ class TestInvoiceFx(FxCase):
         self.assertFalse(result['ids'])
         self.assertTrue(any(message['type'] == 'error' for message in result['messages']))
         self.assertEqual(move.gt_fx_contract_rate, 85)
+
+    def test_auto_post_outstanding(self):
+        from unittest.mock import patch
+        move = self.invoice()
+        move.auto_post = 'at_date'
+        # Suppress only the cron transaction commits in TransactionCase.
+        with patch.object(type(self.env['ir.cron']), '_commit_progress', return_value=60):
+            move.sudo()._autopost_draft_entries()
+        self.balanced(move, 4250000)
+        self.assertTrue(self.audit.search([('move_id', '=', move.id), ('event_type', '=', 'posted')]))
+        bank = self.env['account.journal'].with_company(self.a).search([
+            ('company_id', '=', self.a.id), ('type', '=', 'bank')], limit=1)
+        method = bank.inbound_payment_method_line_ids[:1]
+        method.payment_account_id = bank.default_account_id
+        receipt = move.env['account.payment'].create(dict(
+            partner_id=move.partner_id.id, payment_type='inbound', partner_type='customer',
+            currency_id=self.usd.id, amount=50000, date=date(2025, 5, 6),
+            journal_id=bank.id, payment_method_line_id=method.id))
+        receipt.action_post()
+        outstanding = receipt.move_id.line_ids.filtered(lambda l: l.account_id.account_type == 'asset_receivable')
+        self.assertEqual(outstanding.balance, -4400000)
+        self.assertEqual(move.amount_residual, 50000)
+        move.js_assign_outstanding_line(outstanding.id)
+        self.assertEqual(move.amount_residual, 0)
+        self.assertTrue(outstanding.reconciled)
