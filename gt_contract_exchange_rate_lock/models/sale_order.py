@@ -1,6 +1,7 @@
 import math
+from uuid import uuid4
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .contract_fx_audit import DIGITS, STATES
@@ -20,7 +21,7 @@ def validate_rate(rate):
     except (ValueError, TypeError, OverflowError):
         number = 0
     if not math.isfinite(number) or not 1e-12 <= number < 1e15:
-        raise ValidationError('Enter a positive, finite rate representable with 12 decimal places.')
+        raise ValidationError(_('Enter a positive, finite rate representable with 12 decimal places.'))
 
 
 class SaleOrder(models.Model):
@@ -43,47 +44,51 @@ class SaleOrder(models.Model):
             vals['_fx_seed'] = self
         return vals
 
-    gt_fx_enabled = fields.Boolean('Use Contract Rate', copy=False)
-    gt_fx_available = fields.Boolean(related='company_id.gt_fx_enabled')
-    gt_fx_company_currency_id = fields.Many2one(related='company_id.currency_id', string='Contract Company Currency')
-    gt_fx_policy = fields.Selection(related='company_id.gt_fx_policy')
+    gt_fx_enabled = fields.Boolean('Use Contract Rate', copy=False, groups='base.group_user')
+    gt_fx_available = fields.Boolean(related='company_id.gt_fx_enabled', groups='base.group_user')
+    gt_fx_company_currency_id = fields.Many2one(related='company_id.currency_id', string='Contract Company Currency', groups='base.group_user')
+    gt_fx_policy = fields.Selection(related='company_id.gt_fx_policy', groups='base.group_user')
     gt_fx_state = fields.Selection(STATES, string='Rate Status', default='none', required=True,
-                                   readonly=True, copy=False, index=True)
-    gt_fx_contract_rate = fields.Float('Proposed Rate', digits=DIGITS, copy=False)
-    gt_fx_contract_rate_date = fields.Date('Rate Date', copy=False)
-    gt_fx_reference = fields.Char('Contract Reference', copy=False)
-    gt_fx_approval_note = fields.Text('Proposal Note', copy=False)
-    gt_fx_submitted_by = fields.Many2one('res.users', 'Submitted By', readonly=True, copy=False)
-    gt_fx_submitted_at = fields.Datetime('Submitted At', readonly=True, copy=False)
-    gt_fx_approved_by = fields.Many2one('res.users', 'Approved By', readonly=True, copy=False)
-    gt_fx_approved_at = fields.Datetime('Approved At', readonly=True, copy=False)
-    gt_fx_rejection_reason = fields.Text('Rejection Reason', readonly=True, copy=False)
-    gt_fx_locked_by = fields.Many2one('res.users', 'Locked By', readonly=True, copy=False)
-    gt_fx_locked_at = fields.Datetime('Locked At', readonly=True, copy=False)
-    gt_fx_approved_rate = fields.Float('Approved Rate', digits=DIGITS, readonly=True, copy=False)
-    gt_fx_approved_currency_id = fields.Many2one('res.currency', readonly=True, copy=False)
-    gt_fx_approved_company_currency_id = fields.Many2one('res.currency', readonly=True, copy=False)
-    gt_fx_approved_company_id = fields.Many2one('res.company', readonly=True, copy=False)
-    gt_fx_approved_partner_id = fields.Many2one('res.partner', readonly=True, copy=False)
-    gt_fx_approved_rate_date = fields.Date(readonly=True, copy=False)
-    gt_fx_approved_reference = fields.Char(readonly=True, copy=False)
-    gt_fx_approved_policy = fields.Selection(POLICY, 'Agreed Accounting Policy', readonly=True, copy=False)
+                                   readonly=True, copy=False, index=True, groups='base.group_user')
+    gt_fx_contract_rate = fields.Float('Proposed Rate', digits=DIGITS, copy=False, groups='base.group_user')
+    gt_fx_contract_rate_date = fields.Date('Rate Date', copy=False, groups='base.group_user')
+    gt_fx_reference = fields.Char('Contract Reference', copy=False, groups='base.group_user')
+    gt_fx_approval_note = fields.Text('Proposal Note', copy=False, groups='base.group_user')
+    gt_fx_revision = fields.Char(readonly=True, copy=False, groups='base.group_user')
+    gt_fx_submitted_by = fields.Many2one('res.users', 'Submitted By', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_submitted_at = fields.Datetime('Submitted At', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_approved_by = fields.Many2one('res.users', 'Approved By', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_approved_at = fields.Datetime('Approved At', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_rejection_reason = fields.Text('Rejection Reason', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_locked_by = fields.Many2one('res.users', 'Locked By', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_locked_at = fields.Datetime('Locked At', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_approved_rate = fields.Float('Approved Rate', digits=DIGITS, readonly=True, copy=False, groups='base.group_user')
+    gt_fx_approved_currency_id = fields.Many2one('res.currency', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_approved_company_currency_id = fields.Many2one('res.currency', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_approved_company_id = fields.Many2one('res.company', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_approved_partner_id = fields.Many2one('res.partner', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_approved_rate_date = fields.Date(readonly=True, copy=False, groups='base.group_user')
+    gt_fx_approved_reference = fields.Char(readonly=True, copy=False, groups='base.group_user')
+    gt_fx_approved_policy = fields.Selection(POLICY, 'Agreed Accounting Policy', readonly=True, copy=False, groups='base.group_user')
     gt_fx_contract_amount_company = fields.Monetary('Contract Equivalent', compute='_compute_fx',
-                                                    currency_field='gt_fx_company_currency_id')
-    gt_fx_reference_rate = fields.Float('Reference Rate', compute='_compute_fx', digits=DIGITS)
-    gt_fx_reference_rate_date = fields.Date('Reference Date', compute='_compute_fx')
-    gt_fx_reference_available = fields.Boolean(compute='_compute_fx')
+                                                    currency_field='gt_fx_company_currency_id', groups='base.group_user')
+    gt_fx_reference_rate = fields.Float('Reference Rate', compute='_compute_fx', digits=DIGITS, groups='base.group_user')
+    gt_fx_reference_rate_date = fields.Date('Reference Date', compute='_compute_fx', groups='base.group_user')
+    gt_fx_reference_available = fields.Boolean(compute='_compute_fx', groups='base.group_user')
     gt_fx_reference_amount_company = fields.Monetary('Reference Equivalent', compute='_compute_fx',
-                                                     currency_field='gt_fx_company_currency_id')
+                                                     currency_field='gt_fx_company_currency_id', groups='base.group_user')
     gt_fx_variance_amount = fields.Monetary('Reference Variance', compute='_compute_fx',
-                                           currency_field='gt_fx_company_currency_id')
-    gt_fx_variance_percent = fields.Float('Variance (%)', compute='_compute_fx', digits=(20, 4))
+                                           currency_field='gt_fx_company_currency_id', groups='base.group_user')
+    gt_fx_variance_percent = fields.Float('Variance (%)', compute='_compute_fx', digits=(20, 4), groups='base.group_user')
     gt_fx_audit_count = fields.Integer(compute='_compute_audit_count', groups=USER + ',' + APPROVER)
 
+    @api.depends_context('uid', 'company')
     def _compute_audit_count(self):
+        counts = dict((order.id, count) for order, count in self.env['gt.contract.fx.audit']._read_group(
+            [('order_id', 'in', self.ids)], ['order_id'], ['__count']))
+
         for order in self:
-            order.gt_fx_audit_count = self.env['gt.contract.fx.audit'].search_count(
-                [('order_id', '=', order.id)]) if order.id else 0
+            order.gt_fx_audit_count = counts.get(order.id, 0)
 
     @api.depends('amount_total', 'company_id.currency_id', 'currency_id', 'gt_fx_contract_rate',
                  'gt_fx_contract_rate_date', 'gt_fx_enabled')
@@ -99,9 +104,10 @@ class SaleOrder(models.Model):
                 equivalent = home.round(order.amount_total * rate)
                 if date and order.company_id:
                     # Native fallback can return 1 or the earliest future quote.
-                    rates = (doc | home)._get_rates(order.company_id, date)
+                    rates = self.env['res.currency']._get_rates(order.company_id, date)
                     effective = rates[doc.id][1]
-                    if effective and effective <= date:
+                    if (doc.active and home.active and effective and effective <= date
+                            and (not rates[home.id][1] or rates[home.id][1] <= date)):
                         ref = doc._get_conversion_rate(doc, home, order.company_id, date)
                         comparison = home.round(order.amount_total * ref)
             order.gt_fx_contract_amount_company = equivalent
@@ -170,7 +176,7 @@ class SaleOrder(models.Model):
             if not order.company_id.gt_fx_enabled:
                 raise UserError(self.env._('Contract rates are disabled.'))
             order._transition('submitted', 'pending', dict(
-                gt_fx_submitted_by=self.env.uid, gt_fx_submitted_at=fields.Datetime.now()))
+                gt_fx_revision=uuid4().hex, gt_fx_submitted_by=self.env.uid, gt_fx_submitted_at=fields.Datetime.now()))
 
     def action_fx_withdraw(self):
         self._fx_guard(USER)
@@ -194,11 +200,15 @@ class SaleOrder(models.Model):
         self._transition('invalidated', 'draft', clear, previous)
 
     def _review(self):
+        self.ensure_one()
         self._fx_guard(APPROVER)
         for order in self:
             order._require_stage('pending')
             if order.gt_fx_submitted_by == self.env.user:
-                raise AccessError(self.env._('An independent reviewer is required.'))
+                raise AccessError(self.env._('You cannot review a proposal you submitted.'))
+            if (self.env.context.get('fx_revision') != order.gt_fx_revision
+                    or self.env.context.get('fx_policy') != order.gt_fx_policy):
+                raise UserError(self.env._('The proposal or accounting policy changed. Reload before reviewing.'))
 
     def action_fx_approve(self):
         self._review()
@@ -213,13 +223,14 @@ class SaleOrder(models.Model):
     def action_fx_reject(self):
         self.ensure_one()
         self._review()
-        return dict(type='ir.actions.act_window', res_model='gt.contract.fx.rejection',
-                    view_mode='form', target='new', context={'default_order_id': self.id})
+        wizard = self.env['gt.contract.fx.rejection']._open_for(self)
+        return dict(type='ir.actions.act_window', res_model=wizard._name, res_id=wizard.id,
+                    name=self.env._('Reject Rate'), view_mode='form', target='new')
 
     def _reject_rate(self, reason):
         self.ensure_one()
         self._review()
-        if not (reason or '').strip():
+        if len((reason or '').strip()) < 3:
             raise ValidationError(self.env._('Explain why the rate was rejected.'))
         self._transition('rejected', 'rejected', {'gt_fx_rejection_reason': reason.strip()})
 
@@ -334,8 +345,15 @@ class SaleOrder(models.Model):
         self.env['gt.contract.fx.audit']._record_event(dict(
             order_id=self.id, company_id=self.company_id.id, actor_id=self.env.uid,
             event_datetime=fields.Datetime.now(), event_type='quote', reason=reason,
-            new_rate=self.gt_fx_approved_rate, policy_snapshot=self.gt_fx_approved_policy))
+            currency_id=self.currency_id.id, company_currency_id=self.company_id.currency_id.id,
+            contract_reference=self.gt_fx_approved_reference, new_rate=self.gt_fx_approved_rate,
+            policy_snapshot=self.gt_fx_approved_policy))
         self.invalidate_recordset(['gt_fx_audit_count'])
+
+    @api.ondelete(at_uninstall=False)
+    def _check_rate_history(self):
+        if self.env['gt.contract.fx.audit'].sudo().search_count([('order_id', 'in', self.ids)], limit=1):
+            raise UserError(self.env._('Cancel orders with contract history to retain the approval record.'))
 
     def action_confirm(self):
         enabled = self.filtered('gt_fx_enabled')

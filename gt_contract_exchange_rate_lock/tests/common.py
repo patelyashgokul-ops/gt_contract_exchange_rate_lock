@@ -43,6 +43,10 @@ class FxCase(TransactionCase):
         cls.own = user('fx_own', APPROVER, own=True)
         cls.audit = env['gt.contract.fx.audit']
 
+    def review(self, order, user=None):
+        return order.with_user(user or self.finance).with_context(
+            fx_revision=order.gt_fx_revision, fx_policy=order.gt_fx_policy)
+
     def values(self, company=None, price=None):
         return dict(company_id=(company or self.a).id, partner_id=self.customer.id,
                     user_id=self.sales.id, pricelist_id=(price or self.foreign).id,
@@ -57,7 +61,7 @@ class FxCase(TransactionCase):
         if stage in ('pending', 'approved', 'locked'):
             order.action_fx_submit()
         if stage in ('approved', 'locked'):
-            order.with_user(self.finance).action_fx_approve()
+            self.review(order).action_fx_approve()
         if stage == 'locked':
             order.action_confirm()
         return order

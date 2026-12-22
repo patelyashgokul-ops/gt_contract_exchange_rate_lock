@@ -16,33 +16,36 @@ class Move(models.Model):
     _name = 'account.move'
     _inherit = ['account.move', 'gt.fx.quote.mixin']
 
-    gt_fx_policy = fields.Selection(POLICY, 'Agreed Accounting Policy', readonly=True, copy=False)
-    gt_fx_contract_rate = fields.Float('Approved Contract Rate', digits=DIGITS, readonly=True, copy=False)
-    gt_fx_company_currency_id = fields.Many2one('res.currency', readonly=True, copy=False)
-    gt_fx_currency_id = fields.Many2one('res.currency', readonly=True, copy=False)
-    gt_fx_company_id = fields.Many2one('res.company', readonly=True, copy=False)
-    gt_fx_snapshot_at = fields.Datetime(readonly=True, copy=False)
+    gt_fx_policy = fields.Selection(POLICY, 'Agreed Accounting Policy', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_contract_rate = fields.Float('Approved Contract Rate', digits=DIGITS, readonly=True, copy=False, groups='base.group_user')
+    gt_fx_company_currency_id = fields.Many2one('res.currency', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_currency_id = fields.Many2one('res.currency', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_company_id = fields.Many2one('res.company', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_snapshot_at = fields.Datetime(readonly=True, copy=False, groups='base.group_user')
     gt_fx_provenance = fields.Json(readonly=True, copy=False, groups='base.group_no_one')
-    gt_fx_approvals = fields.Text('Source Approvals', compute='_fx_approvals')
-    gt_fx_reference_rate = fields.Float('Informational Reference Rate', digits=0, readonly=True, copy=False)
-    gt_fx_reference_date = fields.Date('Comparison Date', readonly=True, copy=False)
-    gt_fx_effective_date = fields.Date('Quote Effective Date', readonly=True, copy=False)
-    gt_fx_applied_native_rate = fields.Float('Posted Native Rate', digits=0, readonly=True, copy=False)
-    gt_fx_accounting_rate = fields.Float('Actual Accounting Rate', compute='_fx_amounts', digits=DIGITS)
+    gt_fx_approvals = fields.Text('Source Approvals', compute='_fx_approvals', groups='base.group_user')
+    gt_fx_reference_rate = fields.Float('Informational Reference Rate', digits=0, readonly=True, copy=False, groups='base.group_user')
+    gt_fx_reference_date = fields.Date('Comparison Date', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_effective_date = fields.Date('Quote Effective Date', readonly=True, copy=False, groups='base.group_user')
+    gt_fx_applied_native_rate = fields.Float('Posted Native Rate', digits=0, readonly=True, copy=False, groups='base.group_user')
+    gt_fx_accounting_rate = fields.Float('Actual Accounting Rate', compute='_fx_amounts', digits=DIGITS, groups='base.group_user')
     gt_fx_contract_amount_company = fields.Monetary('Contract Equivalent', compute='_fx_amounts',
-                                                     currency_field='gt_fx_company_currency_id')
+                                                     currency_field='gt_fx_company_currency_id', groups='base.group_user')
     gt_fx_reference_amount_company = fields.Monetary('Reference Equivalent', compute='_fx_amounts',
-                                                      currency_field='gt_fx_company_currency_id')
+                                                      currency_field='gt_fx_company_currency_id', groups='base.group_user')
     gt_fx_variance_amount = fields.Monetary('Reference Variance', compute='_fx_amounts',
-                                            currency_field='gt_fx_company_currency_id')
-    gt_fx_variance_percent = fields.Float('Reference Variance (%)', compute='_fx_amounts', digits=(20, 4))
+                                            currency_field='gt_fx_company_currency_id', groups='base.group_user')
+    gt_fx_variance_percent = fields.Float('Reference Variance (%)', compute='_fx_amounts', digits=(20, 4), groups='base.group_user')
 
     @api.depends_context('uid', 'company')
     def _fx_approvals(self):
+        snapshots = self.sudo().mapped('gt_fx_provenance')
+        ids = {item['order'] for snapshot in snapshots for item in snapshot or []}
+        permitted = set(self.env['sale.order'].browse(ids)._filtered_access('read').ids)
         for move in self:
             lines = []
             for item in move.sudo().gt_fx_provenance or []:
-                if self.env['sale.order'].browse(item['order']).has_access('read'):
+                if item['order'] in permitted:
                     lines.append('{name} · {reference} · {date} · {reviewer} · {approved} UTC'.format(**item))
             move.gt_fx_approvals = '\n'.join(lines)
 
@@ -71,7 +74,7 @@ class Move(models.Model):
     def _fx_refresh(self, posting=False):
         date = self.invoice_date or fields.Date.context_today(self)
         doc, home = self.currency_id, self.company_currency_id
-        rates = (doc | home)._get_rates(self.company_id, date)
+        rates = self.env['res.currency']._get_rates(self.company_id, date)
         effective = rates[doc.id][1]
         rate = 0
         if doc.active and home.active and effective and effective <= date and (
@@ -184,6 +187,8 @@ class Move(models.Model):
                 if move.sudo().reversed_entry_id.gt_fx_policy:
                     raise UserError(self.env._('Use the original invoice reversal action.'))
                 continue
+            if move.reversed_entry_id and (seed._name != 'account.move' or move.reversed_entry_id != seed):
+                raise UserError(self.env._('Reverse the original contract invoice directly.'))
             if move.state != 'draft':
                 raise UserError(self.env._('Create contract invoices as drafts before posting.'))
             history = move._fx_validate(initial=True)
@@ -229,6 +234,11 @@ class Move(models.Model):
             if vals.get('state') in ('draft', 'cancel'):
                 move._fx_log(vals['state'])
         return result
+
+    @api.ondelete(at_uninstall=False)
+    def _check_contract_history(self):
+        if any(self.mapped('gt_fx_policy')):
+            raise UserError(self.env._('Cancel contract invoices to preserve their approval history.'))
 
     def _fx_check_posted_lines(self):
         home, doc = self.company_currency_id, self.currency_id

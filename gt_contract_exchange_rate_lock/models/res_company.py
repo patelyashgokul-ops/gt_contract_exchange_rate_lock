@@ -8,9 +8,9 @@ OPTIONS = {'gt_fx_enabled', 'gt_fx_policy'}
 class Company(models.Model):
     _inherit = 'res.company'
 
-    gt_fx_enabled = fields.Boolean('Enable Contract Exchange Rate Lock')
+    gt_fx_enabled = fields.Boolean('Enable Contract Exchange Rate Lock', groups='base.group_user')
     gt_fx_policy = fields.Selection(POLICY, default='reference', required=True,
-                                    string='Contract Accounting Policy')
+                                    string='Contract Accounting Policy', groups='base.group_user')
 
     def _check_fx_settings(self):
         if not self.env.su and (not self.env.user.has_group('account.group_account_manager')
@@ -48,5 +48,5 @@ class Company(models.Model):
 class Settings(models.TransientModel):
     _inherit = 'res.config.settings'
 
-    gt_fx_enabled = fields.Boolean(related='company_id.gt_fx_enabled', readonly=False)
-    gt_fx_policy = fields.Selection(related='company_id.gt_fx_policy', readonly=False)
+    gt_fx_enabled = fields.Boolean(related='company_id.gt_fx_enabled', readonly=False, groups='base.group_user')
+    gt_fx_policy = fields.Selection(related='company_id.gt_fx_policy', readonly=False, groups='base.group_user')

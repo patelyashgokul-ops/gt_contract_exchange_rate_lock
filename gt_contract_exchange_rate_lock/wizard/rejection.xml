@@ -5,7 +5,7 @@
         
         <field name="arch" type="xml">
             <form string="Reject Rate">
-                <group><field name="order_id"/><field name="reason"/></group>
+                <group><field name="order_id"/><field name="reason" required="1" placeholder="Explain what needs to change"/></group>
                 <footer>
                     <button name="action_reject" type="object" class="btn-primary" string="Reject Rate"/>
                     <button special="cancel" string="Cancel"/>

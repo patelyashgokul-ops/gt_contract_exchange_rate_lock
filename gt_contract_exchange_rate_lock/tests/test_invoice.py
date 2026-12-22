@@ -32,7 +32,7 @@ class TestInvoiceFx(FxCase):
         order.order_line.write(dict(product_uom_qty=qty, price_unit=price,
                                     tax_ids=[Command.set(tax.ids if tax else [])]))
         order.action_fx_submit()
-        order.with_user(self.finance).action_fx_approve()
+        self.review(order).action_fx_approve()
         order.action_confirm()
         return order
 
@@ -276,7 +276,7 @@ class TestInvoiceFx(FxCase):
         one = self.contract()
         two = self.order(company=self.b)
         two.action_fx_submit()
-        two.with_user(self.both).action_fx_approve()
+        self.review(two, self.both).action_fx_approve()
         two.action_confirm()
         invoices = (one | two)._create_invoices()
         self.assertEqual(len(invoices), 2)

@@ -12,15 +12,15 @@ class ContractQuote(models.AbstractModel):
     _name = 'gt.fx.quote.mixin'
     _description = 'Estimated contract proceeds'
 
-    gt_fx_company_currency_id = fields.Many2one('res.currency')
-    gt_fx_bank_rate = fields.Float('Bank Quote', digits=DIGITS, copy=False)
-    gt_fx_bank_date = fields.Date('Quote Date', copy=False)
-    gt_fx_bank_reference = fields.Char('Bank Reference', copy=False)
+    gt_fx_company_currency_id = fields.Many2one('res.currency', groups='base.group_user')
+    gt_fx_bank_rate = fields.Float('Bank Quote', digits=DIGITS, copy=False, groups='base.group_user')
+    gt_fx_bank_date = fields.Date('Quote Date', copy=False, groups='base.group_user')
+    gt_fx_bank_reference = fields.Char('Bank Reference', copy=False, groups='base.group_user')
     gt_fx_bank_amount_company = fields.Monetary('Estimated Proceeds', compute='_bank_preview',
-                                                 currency_field='gt_fx_company_currency_id')
+                                                 currency_field='gt_fx_company_currency_id', groups='base.group_user')
     gt_fx_bank_variance_amount = fields.Monetary('Quote Variance', compute='_bank_preview',
-                                                  currency_field='gt_fx_company_currency_id')
-    gt_fx_bank_variance_percent = fields.Float('Quote Variance (%)', compute='_bank_preview', digits=(20, 4))
+                                                  currency_field='gt_fx_company_currency_id', groups='base.group_user')
+    gt_fx_bank_variance_percent = fields.Float('Quote Variance (%)', compute='_bank_preview', digits=(20, 4), groups='base.group_user')
 
     @api.depends(lambda model: () if model._abstract else (
         'amount_total', 'gt_fx_contract_rate', 'gt_fx_bank_rate', 'gt_fx_company_currency_id'))

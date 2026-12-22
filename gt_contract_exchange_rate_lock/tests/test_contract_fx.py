@@ -96,9 +96,10 @@ class TestContractFx(FxCase):
             order.action_fx_approve()
 
     def wizard(self, order, reason):
-        action = order.with_user(self.finance).action_fx_reject()
-        return self.env[action['res_model']].with_user(self.finance).with_context(
-            **action['context']).create({'reason': reason})
+        action = self.review(order).action_fx_reject()
+        wizard = self.env[action['res_model']].with_user(self.finance).browse(action['res_id'])
+        wizard.reason = reason
+        return wizard
 
     def test_16_reason(self):
         wizard = self.wizard(self.order('pending'), '  ')
@@ -185,7 +186,7 @@ class TestContractFx(FxCase):
         self.assertFalse(self.audit.with_user(self.finance).search([('order_id', '=', order.id)]))
         with self.assertRaises(AccessError):
             order.with_user(self.finance).with_context(allowed_company_ids=[self.a.id]).action_fx_history()
-        order.with_user(self.both).action_fx_approve()
+        self.review(order, self.both).action_fx_approve()
         self.assertEqual(order.with_company(self.a).gt_fx_approved_company_currency_id, self.eur)
 
     def test_28_cross_company(self):
@@ -203,7 +204,7 @@ class TestContractFx(FxCase):
         before = (order.amount_total, order.amount_tax, order.order_line.price_unit)
         order.write(self.terms)
         order.action_fx_submit()
-        order.with_user(self.finance).action_fx_approve()
+        self.review(order).action_fx_approve()
         order.action_confirm()
         self.assertEqual(before, (order.amount_total, order.amount_tax, order.order_line.price_unit))
 
@@ -216,7 +217,7 @@ class TestContractFx(FxCase):
         order = self.order('pending')
         with patch.object(type(order), 'lock_for_update', side_effect=UserError('Busy')):
             with self.assertRaisesRegex(UserError, 'Busy'):
-                order.with_user(self.finance).action_fx_approve()
+                self.review(order).action_fx_approve()
         self.assertEqual(order.gt_fx_state, 'pending')
 
     def test_33_policy(self):
