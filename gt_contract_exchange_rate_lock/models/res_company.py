@@ -34,8 +34,14 @@ class Company(models.Model):
                 changed.lock_for_update()
                 orders = self.env['sale.order'].sudo().search([
                     ('company_id', 'in', changed.ids), ('gt_fx_state', 'in', ['approved', 'pending', 'locked'])])
+                if orders.filtered(lambda order: order.gt_fx_state != 'approved'):
+                    raise UserError(self.env._('Withdraw pending contracts first. Locked contracts require their original company currency.'))
                 if orders:
-                    raise UserError(self.env._('Withdraw or revise active contracts first. Locked contracts require their original company currency.'))
+                    # Return to the caller's permissions before changing quotations.
+                    orders = orders.with_env(self.env)
+                    orders._fx_guard()
+                    for order in orders:
+                        order._invalidate_approval()
         return super().write(vals)
 
 

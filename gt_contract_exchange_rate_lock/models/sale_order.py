@@ -294,7 +294,10 @@ class SaleOrder(models.Model):
             elif order.gt_fx_state == 'none':
                 order._start_proposal()
             else:
-                order._validate_terms(False)
+                # A partner switch can select a domestic pricelist. Discard
+                # approval immediately, then require eligibility on submission.
+                if 'gt_fx_contract_rate' in vals:
+                    order._validate_terms(False)
                 if order.gt_fx_state == 'approved':
                     order._invalidate_approval(old)
                 else:
@@ -332,7 +335,9 @@ class Pricelist(models.Model):
         if 'currency_id' in vals:
             self.check_access('write')
             changed = self.filtered(lambda p: p.currency_id.id != vals['currency_id'])
-            if changed and self.env['sale.order'].sudo().search_count([
-                    ('pricelist_id', 'in', changed.ids), ('gt_fx_enabled', '=', True)], limit=1):
-                raise UserError(self.env._('Use a new pricelist for a different contract currency.'))
+            if changed:
+                changed.lock_for_update()
+                if self.env['sale.order'].sudo().search_count([
+                        ('pricelist_id', 'in', changed.ids), ('gt_fx_enabled', '=', True)], limit=1):
+                    raise UserError(self.env._('Use a new pricelist for a different contract currency.'))
         return super().write(vals)

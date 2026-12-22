@@ -32,6 +32,7 @@ class FxCase(TransactionCase):
         def user(login, roles='', multi=False, own=False):
             sales = 'sales_team.group_sale_salesman' + ('' if own else '_all_leads')
             return new_test_user(env, login, groups=sales + (',' + roles if roles else ''),
+                                 context={'no_reset_password': True},
                                  company_id=cls.a.id, company_ids=[Command.set(
                                      [cls.a.id, cls.b.id] if multi else [cls.a.id])])
 

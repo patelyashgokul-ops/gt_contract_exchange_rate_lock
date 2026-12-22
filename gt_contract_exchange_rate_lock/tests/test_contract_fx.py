@@ -241,3 +241,30 @@ class TestContractFx(FxCase):
         self.assertEqual(order.gt_fx_approved_rate, 85)
         with self.assertRaises(UserError):
             order.action_draft()
+
+    def test_36_company_currency(self):
+        order = self.order('approved')
+        self.a.currency_id = self.eur
+        self.assertEqual(order.gt_fx_state, 'draft')
+        self.assertFalse(order.gt_fx_approved_currency_id)
+
+    def test_37_parity(self):
+        self.env['res.currency.rate'].create(dict(
+            company_id=self.a.id, name='2030-05-01', currency_id=self.eur.id, rate=1))
+        order = self.order(price=self.other)
+        self.assertTrue(order.gt_fx_reference_available)
+        self.assertEqual(order.gt_fx_reference_rate, 1)
+
+    def test_38_inactive(self):
+        order = self.order(price=self.other)
+        self.eur.active = False
+        with self.assertRaises(ValidationError):
+            order.action_fx_submit()
+
+    def test_39_policy_enabled(self):
+        self.a.gt_fx_policy = 'apply'
+        order = self.order('approved')
+        self.a.gt_fx_enabled = False
+        order.action_confirm()
+        self.assertEqual(order.gt_fx_approved_policy, 'apply')
+        self.assertEqual(order.gt_fx_state, 'locked')
