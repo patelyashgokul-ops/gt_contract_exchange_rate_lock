@@ -486,3 +486,10 @@ class TestInvoiceFx(FxCase):
         cash.action_post()
         self.assertEqual(cash.amount_total, 100)
         self.balanced(cash, 8500)
+        self.assertEqual(cash.line_ids.filtered(lambda line: line.display_type == 'rounding').balance, 1.70)
+        self.a.gt_fx_policy = 'reference'
+        native = self.invoice(self.contract(price=100.02))
+        native.invoice_cash_rounding_id = cash.invoice_cash_rounding_id
+        native.action_post()
+        self.assertEqual(native.amount_total, 100)
+        self.balanced(native, 8700)

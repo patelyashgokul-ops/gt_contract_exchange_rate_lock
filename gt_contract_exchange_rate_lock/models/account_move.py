@@ -240,12 +240,27 @@ class Move(models.Model):
         if any(self.mapped('gt_fx_policy')):
             raise UserError(self.env._('Cancel contract invoices to preserve their approval history.'))
 
+    def _recompute_cash_rounding_lines(self):
+        result = super()._recompute_cash_rounding_lines()
+        # Native cash rounding converts the adjustment with the currency table.
+        # Keep the native amount, sign, tax links and accounts, and align its
+        # company balance before Odoo synchronizes the receivable terms.
+        if self.invoice_cash_rounding_id and self.gt_fx_policy == 'apply' and self.state == 'draft':
+            for line in self.line_ids.filtered(lambda item: item.display_type == 'rounding'):
+                balance = self.company_currency_id.round(line.amount_currency * self.gt_fx_contract_rate)
+                if self.company_currency_id.compare_amounts(balance, line.balance):
+                    line.write({'balance': balance, 'amount_currency': line.amount_currency})
+        return result
+
     def _fx_check_posted_lines(self):
         home, doc = self.company_currency_id, self.currency_id
         if not home.is_zero(sum(self.line_ids.mapped('balance'))):
             raise ValidationError(self.env._('The contract invoice is out of balance.'))
         if self.gt_fx_policy != 'apply':
             return
+        for line in self.line_ids.filtered(lambda item: item.display_type == 'rounding'):
+            if home.compare_amounts(line.balance, line.amount_currency * self.gt_fx_contract_rate):
+                raise ValidationError(self.env._('Recompute cash rounding at the approved invoice rate.'))
         # Tax synchronization can distribute residual rounding across lines.
         # Check in both currencies with room for one rounding unit in each.
         tolerance = home.rounding + doc.rounding * self.gt_fx_contract_rate
