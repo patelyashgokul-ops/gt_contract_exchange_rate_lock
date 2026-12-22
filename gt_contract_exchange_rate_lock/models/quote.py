@@ -13,9 +13,6 @@ class ContractQuote(models.AbstractModel):
     _description = 'Estimated contract proceeds'
 
     gt_fx_company_currency_id = fields.Many2one('res.currency')
-    gt_fx_contract_rate = fields.Float()
-    amount_total = fields.Monetary(currency_field='currency_id')
-    currency_id = fields.Many2one('res.currency')
     gt_fx_bank_rate = fields.Float('Bank Quote', digits=DIGITS, copy=False)
     gt_fx_bank_date = fields.Date('Quote Date', copy=False)
     gt_fx_bank_reference = fields.Char('Bank Reference', copy=False)
@@ -25,7 +22,8 @@ class ContractQuote(models.AbstractModel):
                                                   currency_field='gt_fx_company_currency_id')
     gt_fx_bank_variance_percent = fields.Float('Quote Variance (%)', compute='_bank_preview', digits=(20, 4))
 
-    @api.depends('amount_total', 'gt_fx_contract_rate', 'gt_fx_bank_rate', 'gt_fx_company_currency_id')
+    @api.depends(lambda model: () if model._abstract else (
+        'amount_total', 'gt_fx_contract_rate', 'gt_fx_bank_rate', 'gt_fx_company_currency_id'))
     def _bank_preview(self):
         for doc in self:
             home = doc.gt_fx_company_currency_id

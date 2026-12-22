@@ -183,7 +183,9 @@ class TestInvoiceFx(FxCase):
     def test_integrity(self):
         order = self.contract()
         move = self.invoice(order)
-        self.assertFalse(move.gt_fx_approvals)
+        self.assertFalse(order.with_user(self.own).has_access('read'))
+        self.assertFalse(move.with_user(self.own).gt_fx_approvals)
+        self.assertEqual(bool(move.gt_fx_approvals), order.with_user(self.book).has_access('read'))
         self.assertIn('EXP-161', move.sudo().gt_fx_approvals)
         for vals in [dict(gt_fx_contract_rate=84), dict(gt_fx_policy=False), dict(gt_fx_provenance=[]),
                      dict(invoice_currency_rate=0.1), dict(company_id=self.b.id), dict(currency_id=self.eur.id),
@@ -228,7 +230,7 @@ class TestInvoiceFx(FxCase):
             move.gt_fx_bank_rate = 85
         move.write(dict(gt_fx_bank_rate=86.5, gt_fx_bank_date=self.first))
         self.assertEqual(move.invoice_currency_rate, 1 / 85)
-        self.assertAlmostEqual(move.gt_fx_bank_variance_percent, 150 / 85)
+        self.assertAlmostEqual(move.gt_fx_bank_variance_percent, 150 / 85, places=4)
 
     def test_ordinary(self):
         ordinary = self.order('none', price=self.local)

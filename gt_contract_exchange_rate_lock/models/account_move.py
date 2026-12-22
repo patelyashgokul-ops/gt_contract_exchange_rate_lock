@@ -108,6 +108,8 @@ class Move(models.Model):
         for line in self.sudo().line_ids.filtered(lambda l: l.display_type == 'product'):
             if not line.sale_line_ids or line.currency_id != self.currency_id:
                 raise UserError(self.env._('Invoice unrelated commercial charges separately.'))
+            if line.product_id != line.sale_line_ids.product_id and not line.is_downpayment:
+                raise UserError(self.env._('Keep the invoiced product consistent with its contract line.'))
         history = []
         for order in orders:
             if (not order.gt_fx_enabled or order.gt_fx_state != 'locked'
@@ -177,9 +179,13 @@ class Move(models.Model):
         moves = super(Move, target).create(vals_list).with_env(self.env)
         for move, seed in zip(moves, seeds):
             if seed is None:
+                if target is not self:
+                    move._fx_validate()
                 if move.sudo().reversed_entry_id.gt_fx_policy:
                     raise UserError(self.env._('Use the original invoice reversal action.'))
                 continue
+            if move.state != 'draft':
+                raise UserError(self.env._('Create contract invoices as drafts before posting.'))
             history = move._fx_validate(initial=True)
             if seed._name == 'account.move':
                 history = seed.sudo().gt_fx_provenance
@@ -278,6 +284,10 @@ class MoveLine(models.Model):
         return lines
 
     def write(self, vals):
+        if {'product_id', 'currency_id'}.intersection(vals):
+            for line in self.sudo().filtered(lambda l: l.move_id.gt_fx_policy and l.display_type == 'product'):
+                if any(vals[k] != line[k].id for k in {'product_id', 'currency_id'}.intersection(vals)):
+                    raise UserError(self.env._('Keep the original product and currency on contract lines.'))
         if not {'move_id', 'sale_line_ids', 'display_type'}.intersection(vals):
             return super().write(vals)
         self._fx_guard_links()
@@ -305,7 +315,7 @@ class SaleLine(models.Model):
         return lines
 
     def write(self, vals):
-        if not {'order_id', 'invoice_lines'}.intersection(vals):
+        if not {'order_id', 'invoice_lines', 'product_id'}.intersection(vals):
             return super().write(vals)
         self._fx_guard_links()
         result = super().write(vals)
