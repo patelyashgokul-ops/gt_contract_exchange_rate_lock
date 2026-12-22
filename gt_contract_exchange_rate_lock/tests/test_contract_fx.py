@@ -256,8 +256,12 @@ class TestContractFx(FxCase):
         self.assertEqual(order.gt_fx_reference_rate, 1)
 
     def test_38_inactive(self):
-        order = self.order(price=self.other)
-        self.eur.active = False
+        currency = self.env.ref('base.JPY')
+        currency.active = True
+        price = self.env['product.pricelist'].create(dict(
+            name='Temporary JPY', currency_id=currency.id, company_id=False))
+        order = self.order(price=price)
+        currency.active = False
         with self.assertRaises(ValidationError):
             order.action_fx_submit()
 
