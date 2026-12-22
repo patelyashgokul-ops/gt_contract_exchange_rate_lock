@@ -6,12 +6,12 @@
         <field name="arch" type="xml">
             <div name="button_box" position="inside">
                 <button type="object" name="action_fx_history" class="oe_stat_button" icon="fa-history"
-                        groups="gt_contract_exchange_rate_lock.group_user,gt_contract_exchange_rate_lock.group_approver" invisible="not gt_fx_audit_count">
+                        groups="gt_contract_exchange_rate_lock.group_user,gt_contract_exchange_rate_lock.group_approver,!base.group_portal" invisible="not gt_fx_audit_count">
                     <field name="gt_fx_audit_count" widget="statinfo" string="Rate History"/>
                 </button>
             </div>
             <page name="other_information" position="before">
-                <page name="contract_rate" string="Contract Exchange Rate" groups="gt_contract_exchange_rate_lock.group_user,gt_contract_exchange_rate_lock.group_approver"
+                <page name="contract_rate" string="Contract Exchange Rate" groups="gt_contract_exchange_rate_lock.group_user,gt_contract_exchange_rate_lock.group_approver,!base.group_portal"
                       invisible="not gt_fx_enabled and (not gt_fx_available or state not in ['draft','sent'] or currency_id == gt_fx_company_currency_id)">
                     <field name="gt_fx_available" invisible="1"/>
                         <field name="gt_fx_enabled" invisible="1"/>
@@ -101,13 +101,14 @@
         <field name="arch" type="xml">
             <search position="inside">
                 <separator/>
-                <filter name="fx_enabled" string="Contract Rate Enabled" domain="[('gt_fx_enabled','=',True)]"/>
-                <filter name="fx_pending" string="Pending Rate Approval" domain="[('gt_fx_state','=','pending')]"/>
-                <filter name="fx_approved" string="Approved Contract Rate" domain="[('gt_fx_state','=','approved')]"/>
-                <filter name="fx_locked" string="Locked Contract Rate" domain="[('gt_fx_state','=','locked')]"/>
-                <filter name="fx_rejected" string="Rejected Rate" domain="[('gt_fx_state','=','rejected')]"/>
+                <filter groups="base.group_user" name="fx_enabled" string="Contract Rate Enabled" domain="[('gt_fx_enabled','=',True)]"/>
+                <filter groups="base.group_user" name="fx_pending" string="Pending Rate Approval" domain="[('gt_fx_state','=','pending')]"/>
+                <filter groups="base.group_user" name="fx_approved" string="Approved Contract Rate" domain="[('gt_fx_state','=','approved')]"/>
+                <filter groups="base.group_user" name="fx_locked" string="Locked Contract Rate" domain="[('gt_fx_state','=','locked')]"/>
+                <filter groups="base.group_user" name="fx_rejected" string="Rejected Rate" domain="[('gt_fx_state','=','rejected')]"/>
             </search>
         </field>
     </record>
 
 </odoo>
+

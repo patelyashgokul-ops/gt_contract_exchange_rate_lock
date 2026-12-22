@@ -97,11 +97,13 @@ class TestInvoiceFx(FxCase):
                     self.assertEqual(dp.amount_total, expected)
                     self.assertEqual(dp.gt_fx_contract_rate, 85)
                     self.balanced(dp, expected * 85)
+                    self.settle(dp)
                     self.assertEqual(dp.amount_tax, self.usd.round(expected / 11) if tax else 0)
                 final = self.invoice(order, self.second, True)
                 final.action_post()
                 self.assertEqual(final.amount_total, total * .8 - 5000)
                 self.balanced(final, final.amount_total * 85)
+                self.settle(final)
 
     def test_grouping(self):
         orders = self.contract() | self.contract(gt_fx_reference='SECOND')
@@ -114,6 +116,8 @@ class TestInvoiceFx(FxCase):
         self.assertEqual(len(moves), 5)
         grouped = moves.filtered(lambda m: len(m._fx_sources()) == 2)
         self.assertEqual(grouped.amount_total, 100000)
+        moves.action_post()
+        self.balanced(grouped, 8500000)
         self.assertEqual({a['reference'] for a in grouped.sudo().gt_fx_provenance}, {'SECOND', 'EXP-161'})
         self.assertFalse(moves.filtered(lambda m: ordinary in m._fx_sources()).gt_fx_policy)
         self.assertEqual(len(moves.filtered(lambda m: m.gt_fx_policy == 'reference')), 1)
@@ -246,10 +250,11 @@ class TestInvoiceFx(FxCase):
     def test_installments(self):
         order = self.contract(10, 5000)
         for qty in (2, 3, 5):
-            move = self.invoice(order)
+            move = self.invoice(order, self.first if qty == 2 else self.second)
             move.invoice_line_ids.quantity = qty
             move.action_post()
             self.balanced(move, qty * 425000)
+            self.settle(move)
         self.assertEqual(order.order_line.qty_to_invoice, 0)
 
     def test_precision(self):
@@ -275,6 +280,7 @@ class TestInvoiceFx(FxCase):
         self.b.currency_id = self.eur
         one = self.contract()
         two = self.order(company=self.b)
+        two.gt_fx_contract_rate = 0.92
         two.action_fx_submit()
         self.review(two, self.both).action_fx_approve()
         two.action_confirm()
@@ -282,6 +288,14 @@ class TestInvoiceFx(FxCase):
         self.assertEqual(len(invoices), 2)
         cross = invoices.filtered(lambda m: m.company_id == self.b)
         self.assertEqual(cross.gt_fx_company_currency_id, self.eur)
+        self.assertEqual(cross.gt_fx_policy, 'reference')
+        self.assertEqual(cross.with_company(self.a).gt_fx_contract_rate, .92)
+        self.assertAlmostEqual(two.with_company(self.a).gt_fx_reference_rate, .9)
+        b_only = new_test_user(self.env, 'fx_b_only', groups='account.group_account_invoice',
+                               context={'no_reset_password': True}, company_id=self.b.id,
+                               company_ids=[Command.set(self.b.ids)])
+        self.assertTrue(cross.with_user(b_only).has_access('read'))
+        self.assertFalse((invoices - cross).with_user(b_only).has_access('read'))
         with self.assertRaises(UserError):
             cross.with_user(self.book).with_context(allowed_company_ids=self.a.ids).read(['gt_fx_contract_rate'])
         self.assertTrue(self.audit.search([('move_id', '=', cross.id)]))
@@ -386,3 +400,69 @@ class TestInvoiceFx(FxCase):
         move.js_assign_outstanding_line(outstanding.id)
         self.assertEqual(move.amount_residual, 0)
         self.assertTrue(outstanding.reconciled)
+
+    def settle(self, move):
+        bank = self.env['account.journal'].with_company(self.a).search([
+            ('company_id', '=', self.a.id), ('type', '=', 'bank')], limit=1)
+        method = bank.inbound_payment_method_line_ids[:1]
+        method.payment_account_id = bank.default_account_id
+        payment = move.env['account.payment.register'].with_context(
+            active_model='account.move', active_ids=move.ids).create(dict(
+                payment_date=date(2025, 5, 6), journal_id=bank.id,
+                payment_method_line_id=method.id, currency_id=self.usd.id))._create_payments()
+        self.assertEqual(move.amount_residual, 0)
+        self.assertEqual(sum(payment.move_id.line_ids.mapped('debit')), move.amount_total * 88)
+
+    def test_reference_installments(self):
+        self.a.gt_fx_policy = 'reference'
+        order = self.contract(5, 10000)
+        move = self.invoice(order)
+        move.invoice_line_ids.quantity = 2
+        self.assertAlmostEqual(move.invoice_currency_rate, 1 / 87)
+        self.assertEqual(move.gt_fx_variance_amount, 40000)
+        move.action_post()
+        self.balanced(move, 1740000)
+        self.settle(move)
+        self.assertIn('posted', self.audit.search(order.action_fx_history()['domain']).mapped('event_type'))
+
+    def test_portal_and_reports(self):
+        order = self.contract(gt_fx_approval_note='PRIVATE-REVIEW-161')
+        move = self.invoice(order)
+        move.write(dict(gt_fx_bank_rate=86, gt_fx_bank_date=self.first, gt_fx_bank_reference='PRIVATE-BANK-161'))
+        move.action_post()
+        portal = new_test_user(self.env, 'fx_guest', groups='base.group_portal',
+                               context={'no_reset_password': True}, company_id=self.a.id,
+                               company_ids=[Command.set(self.a.ids)])
+        portal.partner_id.parent_id = self.customer
+        for doc, report in [(order, 'sale.report_saleorder'), (move, 'account.report_invoice')]:
+            for user in [portal, self.env.ref('base.public_user')]:
+                self.assertFalse(any(k.startswith('gt_fx_') for k in doc.with_user(user).fields_get()))
+                with self.assertRaises(UserError):
+                    doc.with_user(user).read(['gt_fx_bank_reference'])
+            self.assertEqual(doc.with_user(portal).read(['amount_total'])[0]['amount_total'], 50000)
+            html = self.env['ir.actions.report'].with_company(self.a)._render_qweb_html(report, doc.ids)[0]
+            for secret in [b'PRIVATE-', b'EXP-161', b'Reference Variance', b'Rate History']:
+                self.assertNotIn(secret, html)
+
+    def test_relations_and_reset(self):
+        order = self.contract()
+        move = self.invoice(order)
+        other = self.invoice()
+        with self.assertRaises(UserError):
+            move.invoice_line_ids.sudo().move_id = other
+        with self.assertRaises(UserError):
+            other.reversed_entry_id = move
+        with self.assertRaises(UserError):
+            other.copy({'reversed_entry_id': move.id})
+        move.action_post()
+        self.a.gt_fx_enabled = False
+        self.assertEqual(move.gt_fx_policy, 'apply')
+        self.assertTrue(order.gt_fx_audit_count)
+        ordinary = self.order('none')
+        ordinary.action_confirm()
+        self.assertFalse(self.invoice(ordinary).gt_fx_policy)
+        self.a.fiscalyear_lock_date = self.first
+        with self.assertRaises(UserError):
+            move.button_draft()
+
+

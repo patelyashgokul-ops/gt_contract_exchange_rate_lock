@@ -5,7 +5,7 @@
         <field name="inherit_id" ref="account.view_move_form"/>
         <field name="arch" type="xml">
             <xpath expr="//page[@name='invoice_tab']" position="after">
-                <page name="contract_rate" string="Contract Exchange Rate" invisible="not gt_fx_policy">
+                <page groups="base.group_user" name="contract_rate" string="Contract Exchange Rate" invisible="not gt_fx_policy">
                     <h4>Locked Contract <span invisible="move_type != 'out_refund'">· Credit Note Reversal</span></h4>
                     <p>All rates convert 1 <field name="gt_fx_currency_id" class="oe_inline"/> to <field name="gt_fx_company_currency_id" class="oe_inline"/>. Variance is the comparison equivalent minus the contract equivalent, including tax.</p>
                     <group>
@@ -56,10 +56,11 @@
         <field name="arch" type="xml">
             <search position="inside">
                 <separator/>
-                <filter name="fx_protected" string="Protected Contract Invoices" domain="[('gt_fx_policy','!=',False)]"/>
-                <filter name="fx_reference" string="Reference Only" domain="[('gt_fx_policy','=','reference')]"/>
-                <filter name="fx_apply" string="Apply Approved Rate" domain="[('gt_fx_policy','=','apply')]"/>
+                <filter groups="base.group_user" name="fx_protected" string="Protected Contract Invoices" domain="[('gt_fx_policy','!=',False)]"/>
+                <filter groups="base.group_user" name="fx_reference" string="Reference Only" domain="[('gt_fx_policy','=','reference')]"/>
+                <filter groups="base.group_user" name="fx_apply" string="Apply Approved Rate" domain="[('gt_fx_policy','=','apply')]"/>
             </search>
         </field>
     </record>
 </odoo>
+
