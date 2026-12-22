@@ -13,8 +13,8 @@
                 <field name="actor_id"/>
                 <field name="previous_state" optional="hide"/>
                 <field name="new_state"/>
-                <field name="previous_rate"/>
-                <field name="new_rate"/>
+                <field name="previous_rate" width="200px"/>
+                <field name="new_rate" width="200px"/>
                 <field name="currency_id" string="From"/>
                 <field name="company_currency_id" string="To"/>
                 <field name="contract_reference" optional="hide"/>
