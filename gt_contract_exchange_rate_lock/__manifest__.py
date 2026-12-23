@@ -8,7 +8,10 @@
     "price": 49.0,
     "currency": "USD",
     "support": "patelyash.gokul@gmail.com",
-    "live_test_url": "mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo%20-%20Contract%20Exchange%20Rate%20Lock",
+    "description": "Lock independently approved sales rates across customer invoices, advances and credits. Compare contract values with reference rates and manual bank quotes.",
+    "images": ["static/description/banner.png"],
+    "application": False,
+    "auto_install": False,
     "depends": ["sale_management"],
     "data": [
         "security/security.xml",

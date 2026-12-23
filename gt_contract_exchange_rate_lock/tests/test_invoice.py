@@ -67,6 +67,9 @@ class TestInvoiceFx(FxCase):
         self.assertEqual((b.amount_total, b.gt_fx_contract_amount_company, b.gt_fx_reference_amount_company,
                           b.gt_fx_variance_amount), (30000, 2550000, 2490000, -60000))
         self.assertEqual(a.gt_fx_contract_amount_company + b.gt_fx_contract_amount_company, 4250000)
+        self.assertEqual(a.gt_fx_reference_amount_company + b.gt_fx_reference_amount_company, 4230000)
+        self.assertAlmostEqual(a.gt_fx_variance_percent, 100 * 2 / 85, places=4)
+        self.assertAlmostEqual(b.gt_fx_variance_percent, -100 * 2 / 85, places=4)
         self.assertEqual(a.gt_fx_variance_amount + b.gt_fx_variance_amount, -20000)
         with self.assertRaises(UserError):
             self.invoice(order)
@@ -75,6 +78,7 @@ class TestInvoiceFx(FxCase):
         credit.action_post()
         self.balanced(credit, -425000)
         self.assertEqual(credit.gt_fx_contract_amount_company, 425000)
+        self.assertEqual(a.gt_fx_contract_amount_company - credit.gt_fx_contract_amount_company, 1275000)
         self.assertEqual(credit.gt_fx_variance_amount, -10000)
         self.assertEqual(a.amount_total, 20000)
 
@@ -412,6 +416,21 @@ class TestInvoiceFx(FxCase):
                 payment_method_line_id=method.id, currency_id=self.usd.id))._create_payments()
         self.assertEqual(move.amount_residual, 0)
         self.assertEqual(sum(payment.move_id.line_ids.mapped('debit')), move.amount_total * 88)
+        return payment
+
+    def test_payment_cancellation(self):
+        move = self.invoice(self.contract(price=20000))
+        move.action_post()
+        self.balanced(move, 1700000)
+        payment = self.settle(move)
+        self.assertEqual(sum(payment.move_id.line_ids.mapped('debit')), 1760000)
+        self.assertEqual(len(move.line_ids.matched_credit_ids.exchange_move_id), 1)
+        payment.action_draft()
+        payment.action_cancel()
+        self.assertEqual(payment.state, 'canceled')
+        self.assertEqual(move.amount_residual, 20000)
+        self.assertEqual(move.invoice_currency_rate, 1 / 85)
+        self.balanced(move, 1700000)
 
     def test_reference_installments(self):
         self.a.gt_fx_policy = 'reference'
